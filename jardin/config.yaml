@@ -1,5 +1,5 @@
 name: Jardin
-version: "0.1.0"
+version: "0.5.0"
 slug: jardin
 description: Garden planner with sun/shade analysis, square-foot beds, forecasts and moisture-driven irrigation.
 url: https://github.com/groblox/jardin

@@ -6,6 +6,7 @@ import { PLANT_BY_ID } from './plants.ts';
 import { seasonFor } from './schedule.ts';
 import { cellsOf, plantingInterval } from './succession.ts';
 import { addDays, isoDate } from './util.ts';
+import { germText, hardenOffText, plantingGuide, sowIndoorsDate, startsIndoors } from './seedstart.ts';
 
 export type TaskKind = 'start-indoors' | 'harden-off' | 'prep' | 'transplant' | 'direct-sow' | 'side-dress' | 'harvest' | 'perennial-care';
 
@@ -23,7 +24,7 @@ export interface Task {
 }
 
 export const TASK_LABEL: Record<TaskKind, string> = {
-  'start-indoors': 'Start indoors', 'harden-off': 'Harden off', prep: 'Prep squares', transplant: 'Transplant',
+  'start-indoors': 'Start indoors', 'harden-off': 'Harden off', prep: 'Prep squares', transplant: 'Plant out',
   'direct-sow': 'Sow', 'side-dress': 'Feed', harvest: 'Harvest', 'perennial-care': 'Care',
 };
 
@@ -35,8 +36,10 @@ export function gardenTasks(garden: Garden, year: number): Task[] {
   const tasks: Task[] = [];
   const key = new Map<string, Task>();
   const add = (t: Task) => {
-    // Merge identical tasks for several squares of the same crop on the same date.
-    const k = `${t.kind}|${t.bedId}|${t.plantId}|${t.date}`;
+    // Merge identical tasks for several squares of the same crop on the same date. Seeds for
+    // several beds are started (and hardened off) together, so those merge across beds.
+    const seeds = t.kind === 'start-indoors' || t.kind === 'harden-off';
+    const k = `${t.kind}|${seeds ? '*' : t.bedId}|${t.plantId}|${t.date}`;
     const prev = key.get(k);
     if (prev) {
       prev.plantingIds.push(...t.plantingIds);
@@ -65,10 +68,9 @@ export function gardenTasks(garden: Garden, year: number): Task[] {
       }
       if (pl.season !== year && !(planted && !pl.removedOn && iv.end >= season.lastFrost)) continue;
 
-      if (pl.method === 'transplant' && plant.startIndoorsWeeks != null) {
-        const indoorWeeks = plant.startIndoorsWeeks + (plant.transplantWeeks ?? 0);
-        add({ ...base, kind: 'start-indoors', date: isoDate(addDays(start, -Math.round(indoorWeeks * 7))), title: `Start ${plant.name} seeds indoors`, done: planted });
-        add({ ...base, kind: 'harden-off', date: isoDate(addDays(start, -7)), title: `Harden off ${plant.name} seedlings`, detail: 'A few hours outside, increasing daily over a week.', done: planted });
+      if (startsIndoors(pl, plant)) {
+        add({ ...base, kind: 'start-indoors', date: isoDate(sowIndoorsDate(plant, start)), title: `Start ${plant.name} seeds indoors`, detail: germText(plant), done: planted || !!pl.sownIndoorsOn });
+        add({ ...base, kind: 'harden-off', date: isoDate(addDays(start, -7)), title: `Harden off ${plant.name} seedlings`, detail: hardenOffText(plant), done: planted });
       }
 
       // A previous crop in the same squares that ends just before this one → prep task.
@@ -82,7 +84,7 @@ export function gardenTasks(garden: Garden, year: number): Task[] {
         add({ ...base, kind: 'prep', date: isoDate(addDays(start, -3)), title: `Clear ${pp.name} and refresh squares for ${plant.name}${where}`, detail: 'Pull spent plants (compost healthy ones), add a trowel of compost per square, water in.', done: planted });
       }
 
-      add({ ...base, kind: pl.method === 'transplant' ? 'transplant' : 'direct-sow', date: isoDate(start), title: `${pl.method === 'transplant' ? 'Transplant' : 'Sow'} ${plant.name}${where}`, done: planted });
+      add({ ...base, kind: pl.method === 'transplant' ? 'transplant' : 'direct-sow', date: isoDate(start), title: `${pl.method === 'transplant' ? 'Plant out' : 'Sow'} ${plant.name}${where}`, detail: plantingGuide(pl, plant), done: planted });
 
       if (plant.feeder === 'heavy' && !plant.perennial) {
         const dtm = plant.daysToMaturity * (pl.method === 'transplant' ? 0.88 : 1);

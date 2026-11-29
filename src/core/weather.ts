@@ -61,7 +61,9 @@ export async function fetchSeasonWeather(lat: number, lon: number, forecast: Wea
   let biofix = south ? `${today.slice(5) >= '07-01' ? y : y - 1}-07-01` : `${y}-01-01`;
   const archiveEnd = isoDate(addDays(parseIso(today), -6));
   const first = forecast.daily[0]?.date ?? today;
-  const observed = archiveEnd >= biofix ? await fetchArchive(lat, lon, biofix, archiveEnd < first ? archiveEnd : isoDate(addDays(parseIso(first), -1)), fetchFn) : [];
+  // The forecast bundle already carries ~30 past days, so the archive is only needed before those.
+  const observedEnd = archiveEnd < first ? archiveEnd : isoDate(addDays(parseIso(first), -1));
+  const observed = observedEnd >= biofix ? await fetchArchive(lat, lon, biofix, observedEnd, fetchFn) : [];
   const days = [...observed.filter((d) => d.date < first), ...forecast.daily].filter((d) => d.date >= biofix);
   const ly = (d: string) => `${+d.slice(0, 4) - 1}${d.slice(4)}`;
   const nEnd = isoDate(addDays(parseIso(ly(biofix)), 364));
@@ -86,6 +88,19 @@ export async function fetchArchive(lat: number, lon: number, start: string, end:
 /** Map MM-DD → weather from a reference year, used as "normals" beyond the forecast horizon. */
 export function normalsFrom(days: DailyWeather[]): Map<string, DailyWeather> {
   return new Map(days.map((d) => [d.date.slice(5), d]));
+}
+
+export function distanceKm(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
+  const k = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * k;
+  const dLon = (b.lon - a.lon) * k;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * k) * Math.cos(b.lat * k) * Math.sin(dLon / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/** Frost dates that were never estimated for this place (or came from somewhere > 40 km away). */
+export function frostDatesStale(site: { lat: number; lon: number; frostAt?: { lat: number; lon: number } }): boolean {
+  return !site.frostAt || distanceKm(site.frostAt, site) > 40;
 }
 
 /**

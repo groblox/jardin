@@ -31,6 +31,11 @@ interface IrrigationState {
 }
 
 const MAX_MANUAL_MIN = 120;
+const bad = (message: string) => Object.assign(new Error(message), { status: 400 });
+/** Beds whose valve is being opened right now (so a second start can't slip in while HA answers). */
+const starting = new Set<string>();
+/** Runs whose valve is being closed right now → the close in progress. */
+const closing = new Map<ActiveRun, Promise<boolean>>();
 let state: IrrigationState = { events: [], active: [], decisions: {}, lastAutoDate: {} };
 let getGarden: () => Garden;
 
@@ -38,7 +43,7 @@ const save = () => writeJson('irrigation.json', state);
 
 export async function initIrrigation(gardenGetter: () => Garden) {
   getGarden = gardenGetter;
-  state = { ...state, ...(await readJson<IrrigationState>('irrigation.json', state)) };
+  state = { ...state, ...(await readJson<IrrigationState>('irrigation.json', state, { critical: true })) };
   // Anything left "on" from before a restart: close it now if overdue.
   await enforceShutoff();
   setInterval(() => enforceShutoff().catch(console.error), 15000);
@@ -56,75 +61,85 @@ async function enforceShutoff() {
   for (const run of due) await finishRun(run, Date.parse(run.endsAt));
 }
 
-async function finishRun(run: ActiveRun, endMs: number, note?: string) {
-  try {
-    await setSwitch(run.entity, false);
-  } catch (e: any) {
-    console.error(`Failed to close ${run.entity}: ${e.message} — will retry`);
-    return; // keep it active so the shut-off is retried
-  }
-  state.active = state.active.filter((r) => r !== run);
-  const bed = getGarden().beds.find((b) => b.id === run.bedId);
-  const minutes = Math.max(0, (endMs - Date.parse(run.start)) / 60000);
-  state.events.push({
-    id: uid('irr'),
-    bedId: run.bedId,
-    start: run.start,
-    minutes: Math.round(minutes * 10) / 10,
-    depthMm: bed ? depthForMinutes(bed, minutes) : 0,
-    source: run.source,
-    note,
-  });
-  await save();
-}
-
-const badRequest = (msg: string) => Object.assign(new Error(msg), { status: 400 });
-
-/** Minutes from an API body: must be a positive, finite number (strings like "10" are accepted). */
-export function parseMinutes(v: unknown): number {
-  const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : typeof v === 'number' ? v : NaN;
-  if (!Number.isFinite(n) || n <= 0) throw badRequest('minutes must be a positive number');
-  return n;
-}
-
-export async function startRun(bedId: string, minutes: unknown, source: 'manual' | 'auto' = 'manual') {
-  const bed = getGarden().beds.find((b) => b.id === bedId);
-  if (!bed) throw Object.assign(new Error('Unknown bed'), { status: 404 });
-  const entity = bed.irrigation.valveEntity;
-  if (!entity) throw badRequest('No valve entity configured for this bed');
-  if (state.active.some((r) => r.bedId === bedId)) throw Object.assign(new Error('Already watering'), { status: 409 });
-  const cap = source === 'auto' ? bed.irrigation.maxMinutes : MAX_MANUAL_MIN;
-  const mins = Math.min(Number.isFinite(cap) && cap > 0 ? cap : MAX_MANUAL_MIN, Math.max(0.5, parseMinutes(minutes)));
-  // Build and persist the run *before* opening the valve: if anything after this fails,
-  // the shut-off timer still knows about it and will close the valve.
-  const start = new Date();
-  const run: ActiveRun = { bedId, entity, start: start.toISOString(), endsAt: new Date(start.getTime() + mins * 60000).toISOString(), minutes: mins, source };
-  state.active.push(run);
-  await save();
-  try {
-    await setSwitch(entity, true);
-  } catch (e) {
+/**
+ * Close the valve and log the run. False when the valve couldn't be closed — the run stays active and
+ * the 15-second loop retries. Concurrent calls for the same run share one close (no double logging).
+ */
+function finishRun(run: ActiveRun, endMs: number, note?: string): Promise<boolean> {
+  const pending = closing.get(run);
+  if (pending) return pending;
+  const p = (async () => {
+    try {
+      await setSwitch(run.entity, false);
+    } catch (e: any) {
+      console.error(`Failed to close ${run.entity}: ${e.message} — will retry`);
+      return false;
+    }
+    if (!state.active.includes(run)) return true;
     state.active = state.active.filter((r) => r !== run);
+    const bed = getGarden().beds.find((b) => b.id === run.bedId);
+    const minutes = Math.max(0, (endMs - Date.parse(run.start)) / 60000);
+    state.events.push({
+      id: uid('irr'),
+      bedId: run.bedId,
+      start: run.start,
+      minutes: Math.round(minutes * 10) / 10,
+      depthMm: bed ? depthForMinutes(bed, minutes) : 0,
+      source: run.source,
+      note,
+    });
     await save();
-    // The open may have reached the valve even though the call failed: close it to be safe.
-    await setSwitch(entity, false).catch(() => {});
-    throw e;
+    return true;
+  })().finally(() => closing.delete(run));
+  closing.set(run, p);
+  return p;
+}
+
+export async function startRun(bedId: string, minutes: number, source: 'manual' | 'auto' = 'manual') {
+  // Everything that can fail is checked before the valve opens.
+  if (!Number.isFinite(minutes) || minutes <= 0) throw bad('Minutes must be a positive number');
+  const bed = getGarden().beds.find((b) => b.id === bedId);
+  if (!bed) throw bad('Unknown bed');
+  const entity = bed.irrigation.valveEntity;
+  if (!entity) throw bad('No valve entity configured for this bed');
+  if (starting.has(bedId) || state.active.some((r) => r.bedId === bedId)) throw bad('Already watering');
+  const cap = source === 'auto' ? bed.irrigation.maxMinutes : MAX_MANUAL_MIN;
+  const mins = Math.min(Number.isFinite(cap) && cap > 0 ? cap : MAX_MANUAL_MIN, Math.max(0.5, minutes));
+  starting.add(bedId);
+  try {
+    try {
+      await setSwitch(entity, true);
+    } catch (e) {
+      // It may or may not have opened: make sure it's shut before reporting the failure.
+      await setSwitch(entity, false).catch(() => {});
+      throw e;
+    }
+    const start = new Date();
+    const run: ActiveRun = { bedId, entity, start: start.toISOString(), endsAt: new Date(start.getTime() + mins * 60000).toISOString(), minutes: mins, source };
+    state.active.push(run);
+    setTimeout(() => enforceShutoff().catch(console.error), mins * 60000 + 500);
+    await save();
+    return run;
+  } finally {
+    starting.delete(bedId);
   }
-  setTimeout(() => enforceShutoff().catch(console.error), mins * 60000 + 500);
-  return run;
 }
 
 export async function stopRun(bedId: string) {
   const run = state.active.find((r) => r.bedId === bedId);
-  if (run) await finishRun(run, Date.now(), 'stopped early');
+  if (!run || (await finishRun(run, Date.now(), 'stopped early'))) return;
+  // Couldn't close it: from now on the 15-second shut-off loop keeps trying — and the caller hears about it.
+  run.endsAt = new Date().toISOString();
+  await save();
+  throw Object.assign(new Error(`Couldn't close ${run.entity}. Retrying every 15 seconds — check the valve in Home Assistant.`), { status: 502 });
 }
 
-export async function logManual(bedId: string, minutes: unknown, note?: unknown) {
+export async function logManual(bedId: string, minutes: number, note?: unknown) {
+  if (!Number.isFinite(minutes) || minutes <= 0 || minutes > 24 * 60) throw bad('Minutes must be between 0 and 1440');
   const bed = getGarden().beds.find((b) => b.id === bedId);
-  if (!bed) throw Object.assign(new Error('Unknown bed'), { status: 404 });
-  const mins = Math.min(24 * 60, parseMinutes(minutes));
+  if (!bed) throw bad('Unknown bed');
   const text = typeof note === 'string' && note.trim() ? note.trim().slice(0, 200) : 'logged by hand';
-  state.events.push({ id: uid('irr'), bedId, start: new Date().toISOString(), minutes: mins, depthMm: depthForMinutes(bed, mins), source: 'manual', note: text });
+  state.events.push({ id: uid('irr'), bedId, start: new Date().toISOString(), minutes, depthMm: depthForMinutes(bed, minutes), source: 'manual', note: text });
   await save();
 }
 
@@ -153,8 +168,8 @@ async function autoTick() {
     const { windowStartHour: ws, windowEndHour: we } = bed.irrigation;
     const inWindow = ws <= we ? hour >= ws && hour < we : hour >= ws || hour < we;
     if (!inWindow || state.lastAutoDate[bed.id] === today) continue;
-    // A day counts as handled once a decision is made; errors (HA unreachable…) retry on the
-    // next tick while the window is still open.
+    // A day counts as handled once a decision is made; an error (HA unreachable, valve didn't answer…)
+    // is retried on the next tick while the window is still open.
     const decide = (action: Decision['action'], message: string) => {
       state.decisions[bed.id] = { bedId: bed.id, at: new Date().toISOString(), action, message };
       if (action !== 'error') state.lastAutoDate[bed.id] = today;

@@ -1,16 +1,19 @@
 import { useMemo, useState } from 'react';
 import { useGarden } from '../store.tsx';
-import { diseaseRisks, pestRisks, wetnessByDay, PESTS, RISK_ORDER, type RiskItem } from '../../core/health.ts';
+import { diseaseRisks, pestRisks, plannedHealth, wetnessByDay, PESTS, RISK_ORDER, type RiskItem, type SeasonHealthGuide } from '../../core/health.ts';
+import { seasonOfDate } from '../../core/succession.ts';
 import { PLANT_BY_ID } from '../../core/plants.ts';
 import { addDays, fmtDate, isoDate, parseIso, uid } from '../../core/util.ts';
 import { Chart } from '../components/Chart.tsx';
 import { Status } from '../components/Field.tsx';
+import { EmptyState, PageHeader } from '../components/Page.tsx';
+import { PlantIcon } from '../components/PlantIcon.tsx';
 
 const TONE = { high: 'critical', watch: 'warning', low: 'good' } as const;
 const LABEL = { high: 'Act now', watch: 'Watch', low: 'Low' } as const;
 
 export function HealthView() {
-  const { garden, update, weather, seasonWeather } = useGarden();
+  const { garden, update, weather, weatherError, refreshWeather, seasonWeather } = useGarden();
   const [plantId, setPlantId] = useState('');
   const [kind, setKind] = useState<'pest' | 'disease' | 'treatment'>('treatment');
   const [text, setText] = useState('');
@@ -29,20 +32,44 @@ export function HealthView() {
     return wetnessByDay(weather.hourly).filter((d) => d.date >= from && d.date <= to);
   }, [weather]);
 
+  const guide = useMemo(() => {
+    if (!weather) return null;
+    const refDays = seasonWeather?.normals?.length ? seasonWeather.normals : seasonWeather?.days;
+    return plannedHealth(garden, parseIso(weather.today), refDays);
+  }, [garden, weather, seasonWeather]);
+
+  if (!weather && weatherError)
+    return (
+      <div className="view">
+        <PageHeader title="Plant health" />
+        <section className="card">
+          <Status tone="critical">Couldn’t load the weather: {weatherError}</Status> <button onClick={refreshWeather}>Try again</button>
+          <p className="muted small">Pest and disease pressure is worked out from temperatures and leaf wetness, so this page needs the forecast.</p>
+        </section>
+      </div>
+    );
   if (!weather) return <div className="view"><p className="muted">Loading weather…</p></div>;
   const crops = [...new Set(garden.beds.flatMap((b) => b.plantings.map((p) => p.plantId)))];
   const log = [...garden.journal].filter((e) => ['pest', 'disease', 'treatment'].includes(e.kind)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 12);
   const fcFrom = wet.findIndex((d) => d.date > weather.today);
+  const currentSeason = seasonOfDate(garden.site, parseIso(weather.today));
+  const hasGuide = !!guide && (guide.pests.length > 0 || guide.diseases.length > 0);
 
   return (
     <div className="view health-view">
-      <div className="row between wrap gap">
-        <h2>Plant health</h2>
-        <span className="muted small">Pest timing from {seasonWeather ? `degree-days since ${fmtDate(seasonWeather.biofix, { month: 'short', day: 'numeric', year: 'numeric' })}` : 'degree-days (loading year-to-date weather…)'} · disease pressure from hourly humidity & temperature</span>
-      </div>
+      <PageHeader title="Plant health"
+        sub={<>Pest timing from {seasonWeather ? `degree-days since ${fmtDate(seasonWeather.biofix, { month: 'short', day: 'numeric', year: 'numeric' })}` : 'degree-days (loading this year’s weather…)'} · disease pressure from hourly humidity and temperature</>} />
       <div className="health-layout">
         <div className="col">
-          {risks.length === 0 && <section className="card"><p className="muted">No modelled pests or diseases for the crops in your current plan. Models cover tomatoes, potatoes, cucurbits, brassicas, alliums, beans, corn and basil.</p></section>}
+          {risks.length === 0 && !hasGuide && (
+            <EmptyState icon="health" title={crops.length ? 'Nothing to watch right now' : 'No crops to watch yet'}>
+              <p>{crops.length
+                ? 'None of the pests and diseases Jardin models affect the crops in your plan at this time of year.'
+                : 'Once you plan crops, this page times pest arrivals from local degree-days and flags disease weather (long wet spells) before it hits.'}</p>
+              <p className="small">Models cover tomatoes, potatoes, squash and cucumbers, cabbage-family crops, onions and garlic, beans, corn and basil.</p>
+            </EmptyState>
+          )}
+          {risks.length === 0 && hasGuide && guide && <SeasonOutlook guide={guide} />}
           {risks.map((r) => (
             <section key={r.id} className={`card risk risk-${r.level}`}>
               <div className="row between wrap gap">
@@ -52,9 +79,15 @@ export function HealthView() {
               <p><b>{r.headline}</b></p>
               <p className="small">{r.action}</p>
               {r.progress && <DdBar r={r} />}
-              <p className="muted small">Affects: {r.crops.map((c) => `${PLANT_BY_ID[c]?.icon ?? ''} ${PLANT_BY_ID[c]?.name ?? c}`).join(', ')}{r.detail ? ` · ${r.detail}` : ''}</p>
+              <p className="muted small">Affects: {r.crops.map((c, i) => <span key={c}>{i ? ', ' : ''}<PlantIcon id={c} /> {PLANT_BY_ID[c]?.name ?? c}</span>)}{r.detail ? ` · ${r.detail}` : ''}</p>
             </section>
           ))}
+          {risks.length > 0 && hasGuide && guide && guide.season !== currentSeason && (
+            <details className="card">
+              <summary><b>What to expect in {guide.season}</b> <span className="muted small">· {guide.pests.length} pest{guide.pests.length === 1 ? '' : 's'}, {guide.diseases.length} disease{guide.diseases.length === 1 ? '' : 's'}</span></summary>
+              <SeasonOutlook guide={guide} embedded />
+            </details>
+          )}
         </div>
         <aside className="side-col">
           {wet.length > 0 && (
@@ -127,5 +160,66 @@ function DdBar({ r }: { r: RiskItem }) {
         <span>{model.events.map((e) => `${e.dd}: ${e.label}`).join(' · ')}</span>
       </div>
     </div>
+  );
+}
+
+/** Out-of-season outlook (5.5): what to expect for the crops planned in the upcoming season. */
+function SeasonOutlook({ guide, embedded = false }: { guide: SeasonHealthGuide; embedded?: boolean }) {
+  return (
+    <>
+      {!embedded && (
+        <section className="card">
+          <div className="row between wrap gap">
+            <h3>What to expect for your {guide.season} plan</h3>
+            <Status tone="good">Nothing active today</Status>
+          </div>
+          <p className="small muted">
+            Nothing in the beds needs pest or disease attention right now. Below are the pests and diseases that affect the crops planned for <b>{guide.season}</b>,
+            when they typically arrive, and what to have ready before they show up.
+          </p>
+        </section>
+      )}
+      {guide.pests.length > 0 && (
+        <section className={embedded ? '' : 'card'}>
+          <h4>Insect pests to watch in {guide.season} <span className="muted small">· timed by degree-days</span></h4>
+          <ul className="agenda-list">
+            {guide.pests.map((p) => (
+              <li key={p.id} className="agenda-item">
+                <span className="agenda-icon" aria-hidden="true">{p.icon}</span>
+                <div className="grow">
+                  <div className="row between wrap gap">
+                    <b>{p.name}</b>
+                    {/* Dates first; the degree-day thresholds behind them are in the tooltip. */}
+                    <span className="small muted tabular" title={`${p.events.map((e) => `${e.dd} degree-days: ${e.label}`).join(' · ')} (base ${p.baseF}°F, counted from Jan 1)`}>
+                      {p.events.map((e) => `${e.typicalDate ? `~${fmtDate(e.typicalDate)}` : `${e.dd} DD`}: ${e.label}`).join(' · ')}
+                    </span>
+                  </div>
+                  <div className="small">{p.prevention}</div>
+                  <div className="muted small">Affects: {p.crops.map((c, i) => <span key={c}>{i ? ', ' : ''}<PlantIcon id={c} /> {PLANT_BY_ID[c]?.name ?? c}</span>)}</div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      {guide.diseases.length > 0 && (
+        <section className={embedded ? '' : 'card'}>
+          <h4>Diseases &amp; weather stress in {guide.season} <span className="muted small">· preventative steps</span></h4>
+          <ul className="agenda-list">
+            {guide.diseases.map((d) => (
+              <li key={d.id} className="agenda-item">
+                <span className="agenda-icon" aria-hidden="true">{d.icon}</span>
+                <div className="grow">
+                  <div><b>{d.name}</b></div>
+                  <div className="small">{d.prevention}</div>
+                  <div className="muted small">Triggered by: {d.conditions}</div>
+                  <div className="muted small">Affects: {d.crops.map((c, i) => <span key={c}>{i ? ', ' : ''}<PlantIcon id={c} /> {PLANT_BY_ID[c]?.name ?? c}</span>)}</div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
   );
 }

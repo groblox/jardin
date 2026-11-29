@@ -6,7 +6,8 @@ export default defineConfig({
   base: './',
   plugins: [react()],
   server: {
-    proxy: { '/api': 'http://localhost:8787' },
+    // JARDIN_API points a second dev UI at a test server (e.g. one with a copy of the data).
+    proxy: { '/api': process.env.JARDIN_API ?? 'http://localhost:8787' },
   },
   worker: { format: 'es' },
 });

@@ -5,8 +5,12 @@ import { buildAgenda, agendaDigest, type AgendaItem } from '../src/core/today.ts
 import { evaluateBed } from '../src/core/water.ts';
 import { mmToIn } from '../src/core/util.ts';
 import { getForecast, getSeasonWeather } from './weather.ts';
-import { callService, haMode, readNumber, setState } from './ha.ts';
+import { callService, getState, haMode, readNumber, setState } from './ha.ts';
 import { irrigationState } from './irrigation.ts';
+import { sendPushover } from './pushover.ts';
+import { freshValues, sensorEntityIds, type EntityReading } from '../src/core/sensors.ts';
+import { applyMarks } from '../src/core/agendamarks.ts';
+import { appLink, notificationTarget, type LinkTarget } from '../src/core/links.ts';
 import { readJson, writeJson } from './store.ts';
 
 interface NotifyState {
@@ -14,7 +18,9 @@ interface NotifyState {
   lastFrost?: string;
   lastPublish?: string;
   lastError?: string;
-  sent: { at: string; title: string; message: string }[];
+  /** After a failed send, notifications wait until then (hourly retries, not every tick). */
+  retryAfter?: string;
+  sent: { at: string; title: string; message: string; url?: string }[];
 }
 
 let st: NotifyState = { sent: [] };
@@ -42,30 +48,61 @@ export async function computeAgenda(): Promise<{ items: AgendaItem[]; today: str
   }
   const readings: Record<string, number | null> = {};
   for (const b of g.beds) readings[b.id] = await readNumber(b.irrigation.moistureEntity).catch(() => null);
+  // A sensor that stopped reporting must not raise a "soil is dry" alert from its last value.
+  const raw: Record<string, EntityReading> = {};
+  for (const id of sensorEntityIds(g.sensors)) {
+    const e = await getState(id).catch(() => null);
+    if (!e) continue;
+    const v = parseFloat(e.state);
+    raw[id] = { value: Number.isFinite(v) ? v : null, unit: e.attributes?.unit_of_measurement, reportedAt: e.last_reported ?? e.last_updated ?? e.last_changed, changedAt: e.last_changed };
+  }
+  const sensorValues = freshValues(raw, Date.now());
   const irr = irrigationState();
-  const items = buildAgenda({ garden: g, weather, season, events: irr.events, readings, activeRuns: irr.active.map((r) => r.bedId) });
+  // What you marked done / snoozed / skipped on Today stays out of the digest and alerts too.
+  const items = applyMarks(
+    buildAgenda({ garden: g, weather, season, events: irr.events, readings, activeRuns: irr.active.map((r) => r.bedId), sensorValues }),
+    g.agendaMarks,
+    weather.today,
+  );
   return { items, today: weather.today, utcOffsetSeconds: weather.utcOffsetSeconds };
 }
 
-async function send(title: string, message: string) {
-  const svc = getGarden().notify.service?.trim();
-  if (!svc) {
+/**
+ * Send a notification. `target` is the page it is about; with an address for the app (Settings, or the
+ * JARDIN_URL environment variable) the notification links to it. The Home Assistant companion app takes
+ * a tap-through URL in the notification data; other notify services just get the address in the text.
+ */
+async function send(title: string, message: string, target?: LinkTarget) {
+  const n = getGarden().notify;
+  const svc = n.service?.trim();
+  const url = target ? appLink(n.appUrl?.trim() || process.env.JARDIN_URL, target) : undefined;
+  if (n.via === 'pushover') {
+    await sendPushover(title, message, 0, url ? { url, title: 'Open Jardin' } : undefined);
+  } else if (!svc) {
     // Fall back to a persistent notification in the HA UI.
-    await callService('persistent_notification', 'create', { title, message, notification_id: 'jardin_digest' });
+    await callService('persistent_notification', 'create', { title, message: url ? `${message}
+
+[Open Jardin](${url})` : message, notification_id: 'jardin_digest' });
   } else {
     const [domain, service] = svc.includes('.') ? svc.split('.', 2) : ['notify', svc];
-    await callService(domain, service, { title, message });
+    const companion = service.startsWith('mobile_app_');
+    await callService(domain, service, {
+      title,
+      message: url && !companion ? `${message}
+${url}` : message,
+      ...(url && companion ? { data: { url, clickAction: url } } : {}),
+    });
   }
-  st.sent.push({ at: new Date().toISOString(), title, message });
+  st.sent.push({ at: new Date().toISOString(), title, message, ...(url ? { url } : {}) });
   st.sent = st.sent.slice(-50);
 }
 
 export async function sendDigestNow() {
   const { items } = await computeAgenda();
   const d = agendaDigest(items);
-  await send(d.title, d.message);
+  await send(d.title, d.message, notificationTarget(d.shown, getGarden()));
   await writeJson('notify.json', st);
-  return d;
+  return { title: d.title, message: d.message };
 }
 
 async function tick() {
@@ -73,18 +110,32 @@ async function tick() {
   const { items, today, utcOffsetSeconds } = await computeAgenda();
   const hour = new Date(Date.now() + utcOffsetSeconds * 1000).getUTCHours();
 
-  if (g.notify.dailyDigest && hour >= g.notify.digestHour && st.lastDigest !== today) {
-    const d = agendaDigest(items);
-    await send(d.title, d.message);
-    st.lastDigest = today;
-  }
-  const frost = items.find((i) => i.category === 'frost');
-  if (g.notify.frostAlerts && frost && hour >= 15 && st.lastFrost !== today) {
-    await send(`🥶 ${frost.title}`, frost.detail ?? '');
-    st.lastFrost = today;
-  }
-  if (g.notify.publishSensors && haMode() !== 'demo') await publish(g, items);
-  st.lastError = undefined;
+  const errors: string[] = [];
+  const attempt = async (what: string, fn: () => Promise<void>) => {
+    try {
+      await fn();
+    } catch (e: any) {
+      errors.push(`${what}: ${e?.message ?? e}`);
+    }
+  };
+  const canSend = !st.retryAfter || Date.now() >= Date.parse(st.retryAfter);
+  if (canSend && g.notify.dailyDigest && hour >= g.notify.digestHour && st.lastDigest !== today)
+    await attempt('Daily digest', async () => {
+      const d = agendaDigest(items);
+      await send(d.title, d.message, notificationTarget(d.shown, g));
+      st.lastDigest = today;
+    });
+  // Frost tonight or tomorrow night for crops in the ground — not the "wait to plant out" holds.
+  const frost = items.find((i) => i.category === 'frost' && i.id.startsWith('frost-'));
+  if (canSend && g.notify.frostAlerts && frost && hour >= 15 && st.lastFrost !== today)
+    await attempt('Frost alert', async () => {
+      await send(`🥶 ${frost.title}`, frost.detail ?? '', { tab: 'today' });
+      st.lastFrost = today;
+    });
+  if (errors.length) st.retryAfter = new Date(Date.now() + 60 * 60000).toISOString();
+  else if (canSend) st.retryAfter = undefined;
+  if (g.notify.publishSensors && haMode() !== 'demo') await attempt('Publishing sensors', () => publish(g, items));
+  st.lastError = errors.length ? errors.join(' · ') : undefined;
   await writeJson('notify.json', st);
 }
 

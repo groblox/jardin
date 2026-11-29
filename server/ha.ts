@@ -9,6 +9,9 @@ export interface HaEntity {
   state: string;
   attributes: Record<string, any>;
   last_changed?: string;
+  last_updated?: string;
+  /** HA 2024.3+: when the device last reported, even if the value didn't change. */
+  last_reported?: string;
 }
 
 export interface HaConfig {
@@ -84,6 +87,7 @@ function demoEntity(id: string): HaEntity {
       ? { unit_of_measurement: '%', device_class: 'moisture', friendly_name: id.split('.')[1].replace(/_/g, ' ') }
       : { friendly_name: id.split('.')[1].replace(/_/g, ' ') },
     last_changed: new Date(s.updated).toISOString(),
+    last_reported: new Date(s.updated).toISOString(),
   };
 }
 

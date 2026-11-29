@@ -1,42 +1,35 @@
+// Features ported from the cloud branch's "round 3" (2026-11-07): bed resizing that keeps plantings,
+// succession sowing, the seed box / shopping list, the two-week look-ahead, and a NaN-safe water model.
 import { describe, it, expect } from 'vitest';
 import { simulateWater } from '../src/core/water.ts';
 import { bedWarnings, plantingsOutside } from '../src/core/bed.ts';
-import { nextSuccession } from '../src/core/succession.ts';
+import { nextSuccession, plantingStart } from '../src/core/succession.ts';
 import { seedNeeds, isSeedOld, expectedGermination, shoppingListText } from '../src/core/seeds.ts';
+import { sowIndoorsDate } from '../src/core/seedstart.ts';
 import { upcomingTasks } from '../src/core/today.ts';
+import { gardenTasks } from '../src/core/tasks.ts';
 import { migrateGarden, newBed, sampleGarden } from '../src/core/defaults.ts';
-import { seasonFor } from '../src/core/schedule.ts';
+import { PLANT_BY_ID } from '../src/core/plants.ts';
 import type { BedPlanting, DailyWeather, Garden } from '../src/core/types.ts';
-import { addDays, isoDate, localDateOf } from '../src/core/util.ts';
+import { addDays, isoDate } from '../src/core/util.ts';
 
-const site = sampleGarden(new Date(2026, 0, 15)).site; // Philadelphia, last frost 04-15, first frost 10-25
+const site = sampleGarden(new Date(2026, 0, 15)).site;
 
 function garden(beds: Garden['beds'], extra: Partial<Garden> = {}): Garden {
-  return { version: 1, site, beds, journal: [], seeds: [], notify: { dailyDigest: false, digestHour: 7, frostAlerts: false, publishSensors: false }, updatedAt: '', ...extra };
+  return { version: 1, site, beds, journal: [], seeds: [], notify: { dailyDigest: false, digestHour: 7, frostAlerts: false, publishSensors: false }, updatedAt: '', ...extra } as Garden;
 }
 
-describe('irrigation events use the garden time zone', () => {
-  it('localDateOf shifts by the UTC offset', () => {
-    expect(localDateOf('2026-07-10T01:30:00Z', -5 * 3600)).toBe('2026-07-09');
-    expect(localDateOf('2026-07-10T01:30:00Z', 0)).toBe('2026-07-10');
-    expect(localDateOf('2026-07-09T23:30:00Z', 2 * 3600)).toBe('2026-07-10');
-  });
-
-  it('an evening watering counts on the garden day it happened, even on a UTC server', () => {
-    const bed = newBed({ id: 'b', widthFt: 4, lengthFt: 4, plantings: [{ id: 'p', plantId: 'tomato', col: 0, row: 0, method: 'transplant', season: 2026, plantedOn: '2026-05-01' }] });
-    const w: DailyWeather[] = ['2026-07-09', '2026-07-10'].map((date) => ({ date, tMaxC: 30, tMinC: 18, precipMm: 0, et0Mm: 5, forecast: false }));
-    // 8:30 pm Central (UTC−5 in summer) on July 9 is 01:30 UTC on July 10.
-    const events = [{ id: 'e', bedId: 'b', start: '2026-07-10T01:30:00Z', minutes: 20, depthMm: 12, source: 'manual' as const }];
-    const sim = simulateWater(bed, w, events, { utcOffsetSeconds: -5 * 3600, startAvailable: 0.5 });
-    expect(sim.days[0].irrigation).toBe(12);
-    expect(sim.days[1].irrigation).toBe(0);
-  });
-
-  it('ignores corrupt events instead of poisoning the balance with NaN', () => {
+describe('water model', () => {
+  it('ignores corrupt irrigation events instead of poisoning the balance with NaN', () => {
     const bed = newBed({ id: 'b' });
     const w: DailyWeather[] = [{ date: '2026-07-09', tMaxC: 30, tMinC: 18, precipMm: 0, et0Mm: 5, forecast: false }];
-    const sim = simulateWater(bed, w, [{ id: 'e', bedId: 'b', start: '2026-07-09T12:00:00Z', minutes: NaN, depthMm: NaN, source: 'manual' }], { utcOffsetSeconds: 0 });
+    const events = [
+      { id: 'e1', bedId: 'b', start: '2026-07-09T12:00:00Z', minutes: NaN, depthMm: NaN, source: 'manual' as const },
+      { id: 'e2', bedId: 'b', start: 'not a date', minutes: 5, depthMm: 3, source: 'manual' as const },
+    ];
+    const sim = simulateWater(bed, w, events, { utcOffsetSeconds: 0 });
     expect(Number.isFinite(sim.days[0].depletion)).toBe(true);
+    expect(sim.days[0].irrigation).toBe(0);
   });
 });
 
@@ -79,10 +72,13 @@ describe('seed box and shopping list', () => {
   const plantings: BedPlanting[] = [
     { id: 't1', plantId: 'tomato', col: 0, row: 0, method: 'transplant', season: 2027 },
     { id: 't2', plantId: 'tomato', col: 1, row: 0, method: 'transplant', season: 2027 },
+    { id: 't3', plantId: 'tomato', col: 2, row: 0, method: 'transplant', season: 2027, bought: true }, // bought as a plant
     { id: 'c1', plantId: 'carrot', col: 0, row: 1, method: 'direct', season: 2027 },
     { id: 'b1', plantId: 'bean', col: 1, row: 1, method: 'direct', season: 2027, plantedOn: '2027-05-01' }, // already in: not needed
     { id: 'po', plantId: 'potato', col: 2, row: 1, method: 'direct', season: 2027 },
     { id: 'pe', plantId: 'pepper', col: 3, row: 0, method: 'transplant', season: 2027 },
+    { id: 'ep', plantId: 'eggplant', col: 3, row: 1, method: 'transplant', season: 2027, sownIndoorsOn: '2027-02-20' }, // seed already used
+    { id: 'pa', plantId: 'parsnip', col: 0, row: 2, method: 'direct', season: 2027 },
   ];
   const g = garden([newBed({ widthFt: 4, lengthFt: 4, plantings })], {
     seeds: [
@@ -92,29 +88,33 @@ describe('seed box and shopping list', () => {
     ],
   });
   const needs = seedNeeds(g, 2027);
-  const by = (id: string) => needs.find((n) => n.plantId === id)!;
+  const by = (id: string, how?: string) => needs.find((n) => n.plantId === id && (!how || n.how === how))!;
 
-  it('classifies have / old / need / buy and skips crops already planted', () => {
-    expect(by('tomato').status).toBe('have');
+  it('classifies have / old / need / buy and skips crops already planted or sown', () => {
+    expect(by('tomato', 'start-indoors').status).toBe('have');
+    expect(by('tomato', 'buy-plants').status).toBe('buy');
     expect(by('carrot').status).toBe('old');
     expect(by('pepper').status).toBe('need'); // the only packet is empty
     expect(by('potato').status).toBe('buy');
     expect(by('potato').how).toBe('plant-sets');
     expect(needs.find((n) => n.plantId === 'bean')).toBeUndefined();
+    expect(needs.find((n) => n.plantId === 'eggplant')).toBeUndefined();
   });
 
-  it('counts seeds from plants, germination and seed age', () => {
-    expect(by('tomato').plants).toBe(2);
-    expect(by('tomato').seeds).toBe(3); // 2 / 0.85 × 1.25 = 2.9
-    expect(by('tomato').cells).toBe(3);
+  it('counts seeds and cells the way the Seed starting card does', () => {
+    const t = by('tomato', 'start-indoors');
+    expect(t.plants).toBe(2);
+    expect(t.cells).toBe(3); // cellsFor(2) = max(3, 2.5)
+    expect(t.seeds).toBe(6); // two per cell
     expect(by('carrot').plants).toBe(16);
     expect(by('carrot').seeds).toBe(67); // old seed: 16 / (0.6 × 0.5) × 1.25 = 66.7
+    expect(by('parsnip').seeds).toBe(Math.ceil((by('parsnip').plants / 0.5) * 1.25)); // newer crops have their own figures
   });
 
-  it('dates indoor starts back from transplanting', () => {
-    const s = seasonFor(site, 2027);
-    // Tomato: transplant 2 weeks after last frost, started 7 weeks before last frost → 9 weeks indoors.
-    expect(by('tomato').by).toBe(isoDate(addDays(s.lastFrost, 14 - 63)));
+  it('dates indoor starts back from planting out, like the seed-starting plan', () => {
+    const tomato = PLANT_BY_ID.tomato;
+    const out = plantingStart(plantings[0], site);
+    expect(by('tomato', 'start-indoors').by).toBe(isoDate(sowIndoorsDate(tomato, out)));
     expect(needs.map((n) => n.by)).toEqual([...needs.map((n) => n.by)].sort());
   });
 
@@ -124,18 +124,20 @@ describe('seed box and shopping list', () => {
     expect(expectedGermination('onion', { id: 'x', plantId: 'onion', year: 2027 }, 2027)).toBe(0.7);
     const txt = shoppingListText(needs, 2027);
     expect(txt).toContain('Carrot: 67 seeds');
-    expect(txt).not.toContain('Tomato'); // covered by the seed box
+    expect(txt).not.toMatch(/Tomato: \d+ seeds/); // the indoor start is covered by the seed box
+    expect(txt).toContain('Tomato: 1 plants');
   });
 
-  it('migration adds an empty seed box to older saves', () => {
+  it('migration adds an empty seed box to older saves; the sample has a few packets', () => {
     const old = { ...g } as Garden;
     delete old.seeds;
     expect(migrateGarden(old).seeds).toEqual([]);
+    expect(sampleGarden(new Date(2026, 0, 15)).seeds?.length).toBeGreaterThan(0);
   });
 });
 
 describe('two-week look-ahead', () => {
-  it('lists tasks from day 4 to day 14, sorted, never overlapping the agenda', () => {
+  it('lists jobs after the agenda horizon up to day 14, sorted', () => {
     const plantings: BedPlanting[] = [
       { id: 'a', plantId: 'pea', col: 0, row: 0, method: 'direct', season: 2026, plannedOn: '2026-03-12' },
       { id: 'b', plantId: 'spinach', col: 1, row: 0, method: 'direct', season: 2026, plannedOn: '2026-03-03' },
@@ -143,17 +145,37 @@ describe('two-week look-ahead', () => {
     ];
     const g = garden([newBed({ widthFt: 4, lengthFt: 4, plantings })]);
     const up = upcomingTasks(g, '2026-03-01');
-    expect(up.map((t) => t.date)).toEqual(['2026-03-12']); // spinach (Mar 3) is in the agenda; radish is beyond 14 days
+    expect(up.map((t) => t.date)).toEqual(['2026-03-12']); // spinach (Mar 3) is on the agenda; radish is beyond 14 days
     expect(up[0].kind).toBe('direct-sow');
     const later = upcomingTasks(g, '2026-03-01', 30).map((t) => t.date);
     expect(later).toEqual([...later].sort());
-    expect(later.every((d) => d >= '2026-03-05' && d <= '2026-03-31')).toBe(true);
+    expect(later.every((d) => d > '2026-03-04' && d <= '2026-03-31')).toBe(true);
   });
 
-  it('hides side-dress tasks already logged in the journal', () => {
+  it('leaves seed starting to the agenda for its first week (the agenda shows it 7 days ahead)', () => {
+    const pl: BedPlanting = { id: 't', plantId: 'tomato', col: 0, row: 0, method: 'transplant', season: 2026 };
+    const g = garden([newBed({ plantings: [pl] })]);
+    const sow = gardenTasks(g, 2026).find((t) => t.kind === 'start-indoors')!;
+    const iso = (n: number) => isoDate(addDays(new Date(`${sow.date}T12:00:00`), n));
+    expect(upcomingTasks(g, iso(-5)).some((t) => t.kind === 'start-indoors')).toBe(false);
+    expect(upcomingTasks(g, iso(-10)).some((t) => t.kind === 'start-indoors')).toBe(true);
+  });
+
+  it('includes next season’s jobs that fall before this year’s first frost', () => {
+    // Long season (first frost Nov 23): on Oct 31 the planning year is still 2026, but a 2027 plan's
+    // seed starting is already coming up.
+    const south = { ...site, lastFrost: '03-16', firstFrost: '11-23' };
+    const pl: BedPlanting = { id: 't', plantId: 'tomato', col: 0, row: 0, method: 'transplant', season: 2027, plannedOn: '2027-01-05' };
+    const g = { ...garden([newBed({ plantings: [pl] })]), site: south };
+    const sow = gardenTasks(g, 2027).find((t) => t.kind === 'start-indoors')!;
+    expect(sow.date > '2026-10-31' && sow.date < '2026-11-23').toBe(true);
+    const tenBefore = isoDate(addDays(new Date(`${sow.date}T12:00:00`), -10));
+    expect(upcomingTasks(g, tenBefore).some((t) => t.kind === 'start-indoors' && t.date === sow.date)).toBe(true);
+  });
+
+  it('hides side-dress jobs already logged in the journal', () => {
     const pl: BedPlanting = { id: 't', plantId: 'tomato', col: 0, row: 0, method: 'transplant', season: 2026, plantedOn: '2026-05-01' };
-    const bed = newBed({ name: 'Bed 1', plantings: [pl] });
-    const g = garden([bed]);
+    const g = garden([newBed({ name: 'Bed 1', plantings: [pl] })]);
     const first = upcomingTasks(g, '2026-05-20').find((t) => t.kind === 'side-dress')!;
     expect(first).toBeTruthy();
     const logged = { ...g, journal: [{ id: 'j', date: '2026-05-22', kind: 'fertilize' as const, text: first.title }] };

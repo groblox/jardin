@@ -80,10 +80,12 @@ export function simulateSeason(garden: Garden, bed: Bed, days: DailyWeather[], y
     crops.push(r);
   }
 
-  // Water balance with ideal automatic irrigation (refill whenever the refill point is crossed).
+  // Water balance with ideal automatic irrigation (refill whenever the refill point is crossed),
+  // plus a rain-only track so `stressDays` counts the days the bed would spend past the refill point without watering.
   const taw = tawMm(planted);
   const scale = etScaleFor(bed);
   let D = 0.3 * taw;
+  let rainD = 0.3 * taw;
   let events = 0;
   let irrTotal = 0;
   let rain = 0;
@@ -94,12 +96,15 @@ export function simulateSeason(garden: Garden, bed: Bed, days: DailyWeather[], y
   const s1 = addDays(season.firstFrost, 14);
   const ordered = [...days].sort((a, b) => a.date.localeCompare(b.date)).filter((d) => d.date >= isoDate(s0) && d.date <= isoDate(s1));
   ordered.forEach((w, i) => {
-    const etc = w.et0Mm * bedKc(planted, parseIso(w.date)) * scale;
+    const dayDate = parseIso(w.date);
+    const etc = w.et0Mm * bedKc(planted, dayDate) * scale;
     const eff = w.precipMm < 1 ? 0 : w.precipMm * 0.9;
+    const raw = bedMad(planted, dayDate) * taw;
     D = Math.max(0, D + etc - eff);
+    rainD = Math.min(taw, Math.max(0, rainD + etc - eff));
+    if (rainD > raw) stress++;
     let irr = 0;
-    if (D > bedMad(planted, parseIso(w.date)) * taw) {
-      stress++;
+    if (D > raw) {
       irr = D;
       D = 0;
       events++;

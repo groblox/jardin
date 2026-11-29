@@ -3,13 +3,18 @@
 import type { Garden, IrrigationEvent, WeatherBundle } from './types.ts';
 import { PLANT_BY_ID } from './plants.ts';
 import { evaluateBed } from './water.ts';
-import { gardenTasks, TASK_LABEL, type Task } from './tasks.ts';
+import { gardenTasks, type Task } from './tasks.ts';
 import { planningYear, plantNow } from './schedule.ts';
 import { seasonOfDate } from './succession.ts';
 import { simulateGrowth, frostThresholdC } from './growth.ts';
 import { diseaseRisks, pestRisks, type RiskItem, type SeasonDays } from './health.ts';
 import { soilAdvice } from './soil.ts';
 import { addDays, cToF, fmtDate, isoDate, mmToIn, parseIso } from './util.ts';
+import { drySensors } from './sensors.ts';
+import { cellsFor, germText, hardenOffText, plantOutCheck, SOW_INDOORS_HOW, startsIndoors, weeksOld } from './seedstart.ts';
+import { plantCount } from './bed.ts';
+import { plantingInterval } from './succession.ts';
+import type { JournalKind } from './types.ts';
 
 export type AgendaCategory = 'frost' | 'heat' | 'water' | 'task' | 'harvest' | 'pest' | 'disease' | 'soil' | 'plan';
 
@@ -19,12 +24,19 @@ export interface AgendaItem {
   priority: 0 | 1 | 2 | 3;
   category: AgendaCategory;
   icon: string;
+  /** The crop this item is about, when there is one (UI shows its picture). */
+  plantId?: string;
   title: string;
   detail?: string;
   bedId?: string;
   plantingIds?: string[];
   /** Suggested one-tap action for the UI. */
-  action?: { kind: 'water'; bedId: string; minutes: number } | { kind: 'planted'; plantingIds: string[] } | { kind: 'harvest'; plantingId: string; bedId: string } | { kind: 'log'; text: string; plantId?: string; bedId?: string; journalKind: 'fertilize' | 'amend' };
+  action?:
+    | { kind: 'water'; bedId: string; minutes: number }
+    | { kind: 'planted'; plantingIds: string[] }
+    | { kind: 'sown-indoors'; plantingIds: string[] }
+    | { kind: 'harvest'; plantingId: string; bedId: string }
+    | { kind: 'log'; text: string; plantId?: string; bedId?: string; journalKind: JournalKind };
 }
 
 export interface AgendaInput {
@@ -34,10 +46,42 @@ export interface AgendaInput {
   events: IrrigationEvent[];
   readings: Record<string, number | null | undefined>;
   activeRuns?: string[];
+  /** Latest values of linked HA sensors, by entity id. */
+  sensorValues?: Record<string, number | null | undefined>;
 }
 
-export function buildAgenda({ garden, weather, season, events, readings, activeRuns = [] }: AgendaInput): AgendaItem[] {
+/**
+ * Seasons whose jobs can fall due around now: the one in the ground, the one being planned, and
+ * next year's once it has a plan (its seed starting can come up before this year's first frost,
+ * while the planning year is still the current one).
+ */
+export function agendaSeasons(garden: Garden, today: Date): number[] {
+  const cur = seasonOfDate(garden.site, today);
+  const years = new Set([cur, planningYear(garden.site, today)]);
+  if (garden.beds.some((b) => b.plantings.some((p) => p.season === cur + 1))) years.add(cur + 1);
+  return [...years];
+}
+
+/** Pest and disease items for today's agenda (before Done / Snooze / Not-this-year marks). */
+export function agendaRiskItems(garden: Garden, weather: WeatherBundle, season?: SeasonDays): AgendaItem[] {
+  const todayIso = weather.today;
+  const risks: RiskItem[] = [...(season ? pestRisks(garden, season) : []), ...diseaseRisks(garden, weather.hourly, todayIso)];
+  const out: AgendaItem[] = [];
+  for (const r of risks) {
+    if (r.level === 'low') continue;
+    out.push({
+      id: `risk-${r.id}`, priority: r.level === 'high' ? 1 : 2, category: r.kind === 'pest' ? 'pest' : 'disease', icon: r.icon,
+      title: `${r.name}: ${r.headline}`,
+      detail: `${r.action} (${r.crops.map((c) => PLANT_BY_ID[c]?.name ?? c).join(', ')})`,
+    });
+  }
+  return out;
+}
+
+export function buildAgenda({ garden, weather, season, events, readings, activeRuns = [], sensorValues = {} }: AgendaInput): AgendaItem[] {
   const items: AgendaItem[] = [];
+  for (const a of drySensors(garden.sensors, sensorValues))
+    items.push({ id: `dry-${a.sensorId}`, priority: 1, category: 'water', icon: '🪴', title: `${a.name}: soil is dry (${Math.round(a.value)}%)`, detail: `Below your ${a.dryBelow}% alert level, so it's time to water.` });
   const todayIso = weather.today;
   const today = parseIso(todayIso);
   const cur = seasonOfDate(garden.site, today);
@@ -99,14 +143,14 @@ export function buildAgenda({ garden, weather, season, events, readings, activeR
     if (x.plant.perennial) {
       // Perennials: a gentle reminder during the growing season only, never "overdue".
       if (inSeason && x.pl.plantedOn! <= isoDate(addDays(today, -x.plant.daysToMaturity)))
-        items.push({ id: `harvest-${x.pl.id}`, priority: 3, category: 'harvest', icon: x.plant.icon, bedId: x.bed.id, plantingIds: [x.pl.id], title: `Harvest ${x.plant.name} in ${x.bed.name} as needed`, action: { kind: 'harvest', plantingId: x.pl.id, bedId: x.bed.id } });
+        items.push({ id: `harvest-${x.pl.id}`, priority: 3, category: 'harvest', icon: x.plant.icon, plantId: x.plant.id, bedId: x.bed.id, plantingIds: [x.pl.id], title: `Harvest ${x.plant.name} in ${x.bed.name} as needed`, action: { kind: 'harvest', plantingId: x.pl.id, bedId: x.bed.id } });
       continue;
     }
     const g = simulateGrowth(x.pl, weather.daily, { today: todayIso, sunHours: x.bed.analysis?.sunHours });
     if (!g || !g.maturityDate || g.maturityDate > todayIso) continue;
     const late = g.harvestEndDate && g.harvestEndDate < todayIso;
     items.push({
-      id: `harvest-${x.pl.id}`, priority: late ? 1 : 2, category: 'harvest', icon: x.plant.icon, bedId: x.bed.id, plantingIds: [x.pl.id],
+      id: `harvest-${x.pl.id}`, priority: late ? 1 : 2, category: 'harvest', icon: x.plant.icon, plantId: x.plant.id, bedId: x.bed.id, plantingIds: [x.pl.id],
       title: late ? `${x.plant.name} in ${x.bed.name} is past its harvest window` : `Harvest ${x.plant.name} in ${x.bed.name}`,
       detail: late ? 'Pick what’s left and pull the plants to free the square for the next crop.' : `Ready since ${fmtDate(g.maturityDate)}${g.harvestEndDate ? `, keeps going until ~${fmtDate(g.harvestEndDate)}` : ''}. Regular picking keeps plants producing.`,
       action: { kind: 'harvest', plantingId: x.pl.id, bedId: x.bed.id },
@@ -124,37 +168,78 @@ export function buildAgenda({ garden, weather, season, events, readings, activeR
   items.length = 0;
   items.push(...nonHarvest, ...merged.values());
 
-  // --- Scheduled tasks (sow, transplant, start indoors, prep, side-dress)
-  const years = [...new Set([cur, planningYear(garden.site, today)])];
-  const horizon = isoDate(addDays(today, 3));
+  // --- Scheduled tasks (start seeds indoors, harden off, sow, plant out, prep, side-dress)
+  const years = agendaSeasons(garden, today);
   const recentJournal = (title: string, date: string) => garden.journal.some((e) => e.text === title && e.date >= isoDate(addDays(parseIso(date), -14)));
+  const plantings = new Map(garden.beds.flatMap((b) => b.plantings.map((p) => [p.id, p] as const)));
   for (const y of years)
     for (const t of gardenTasks(garden, y)) {
-      if (t.done || t.kind === 'harvest' || t.date > horizon) continue;
+      // Seed starting shows a week ahead (time to find trays and seed); everything else 3 days ahead.
+      const ahead = t.kind === 'start-indoors' ? 7 : 3;
+      if (t.done || t.kind === 'harvest' || t.date > isoDate(addDays(today, ahead))) continue;
       if ((t.endDate ?? t.date) < isoDate(addDays(today, -21))) continue;
-      if ((t.kind === 'side-dress' || t.kind === 'prep' || t.kind === 'perennial-care') && recentJournal(t.title, t.date)) continue;
-      const plantingDone = (t.kind === 'transplant' || t.kind === 'direct-sow');
+      if ((t.kind === 'side-dress' || t.kind === 'prep' || t.kind === 'perennial-care' || t.kind === 'harden-off') && recentJournal(t.title, t.date)) continue;
+      const plant = PLANT_BY_ID[t.plantId];
+      if (!plant) continue;
+      const pls = t.plantingIds.map((id) => plantings.get(id)).filter((p): p is NonNullable<typeof p> => !!p);
       const overdue = t.date < todayIso;
+      const due = overdue ? `Was due ${fmtDate(t.date)}.` : t.date === todayIso ? 'Due today.' : `Due ${fmtDate(t.date, { weekday: 'long', month: 'short', day: 'numeric' })}.`;
+      const base = { plantId: t.plantId, bedId: t.bedId, plantingIds: t.plantingIds, icon: plant.icon };
+      const squares = t.plantingIds.length > 1 ? ` (${t.plantingIds.length} squares)` : '';
+
+      // Planting out (or sowing a frost-tender crop): hold off while frost is in the forecast.
+      if (t.kind === 'transplant' || (t.kind === 'direct-sow' && plant.frost === 'tender')) {
+        const chk = plantOutCheck(plant, weather.daily, t.date > todayIso ? t.date : todayIso);
+        if (chk.frost) {
+          const after = fmtDate(addDays(parseIso(chk.frost.date), 1), { weekday: 'long', month: 'short', day: 'numeric' });
+          const through = fmtDate(chk.frost.date, { weekday: 'short', month: 'short', day: 'numeric' });
+          const own = pls.some((p) => startsIndoors(p, plant));
+          items.push({
+            ...base, id: `hold-${t.kind}-${t.plantingIds[0]}-${t.date}`, priority: 1, category: 'frost',
+            title: `Wait to ${t.kind === 'transplant' ? 'plant out' : 'sow'} ${plant.name}: ${cToF(chk.frost.lowC).toFixed(0)}°F forecast`,
+            detail: t.kind === 'transplant'
+              ? `${due} Frost is forecast through the night of ${through}. ${own ? 'Keep the seedlings inside (harden them off on mild days)' : 'Keep the plants sheltered'} and plant out from ${after}.`
+              : `${due} Frost is forecast through the night of ${through} — seedlings up by then would be killed. Sow from ${after}.`,
+          });
+          continue;
+        }
+        const notes: string[] = [];
+        const sown = pls.map((p) => p.sownIndoorsOn).filter((d): d is string => !!d).sort()[0];
+        if (t.kind === 'transplant' && sown) notes.push(`Your seedlings are ${weeksOld(sown, today)} weeks old.`);
+        if (chk.cold) notes.push(`Nights still dip to ${cToF(chk.cold.lowC).toFixed(0)}°F until ${fmtDate(chk.cold.date, { weekday: 'short', month: 'short', day: 'numeric' })} — ${plant.name.toLowerCase()} barely grows below ${cToF(plant.baseTempC).toFixed(0)}°F, so a few days’ wait (or a cover at night) costs nothing.`);
+        items.push({
+          ...base, id: `task-${t.kind}-${t.plantingIds[0]}-${t.date}`, priority: overdue || t.date === todayIso ? 1 : 2, category: 'task',
+          title: `${t.title}${squares}`, detail: [due, ...notes, t.detail ?? ''].filter(Boolean).join(' '),
+          action: { kind: 'planted', plantingIds: t.plantingIds },
+        });
+        continue;
+      }
+
+      if (t.kind === 'start-indoors') {
+        const n = pls.reduce((s, p) => s + plantCount(p, plant), 0);
+        const out = pls.map((p) => plantingInterval(p, garden.site).start).sort((a, b) => a.getTime() - b.getTime())[0];
+        items.push({
+          ...base, id: `task-${t.kind}-${t.plantingIds[0]}-${t.date}`, priority: overdue || t.date === todayIso ? 1 : 2, category: 'task',
+          title: `${t.title}: sow ${cellsFor(n)} cell${cellsFor(n) > 1 ? 's' : ''} for ${n} plant${n > 1 ? 's' : ''}`,
+          detail: [due, germText(plant), SOW_INDOORS_HOW, out ? `They go out around ${fmtDate(out)}.` : ''].filter(Boolean).join(' '),
+          action: { kind: 'sown-indoors', plantingIds: t.plantingIds },
+        });
+        continue;
+      }
+
       items.push({
-        id: `task-${t.kind}-${t.plantingIds[0]}-${t.date}`,
-        priority: overdue || t.date === todayIso ? 1 : 2,
-        category: 'task', icon: PLANT_BY_ID[t.plantId]?.icon ?? '•', bedId: t.bedId, plantingIds: t.plantingIds,
-        title: `${TASK_LABEL[t.kind]}: ${t.title}${t.plantingIds.length > 1 ? ` (${t.plantingIds.length} squares)` : ''}`,
-        detail: `${overdue ? `Was due ${fmtDate(t.date)}. ` : t.date === todayIso ? 'Due today. ' : `Due ${fmtDate(t.date, { weekday: 'long', month: 'short', day: 'numeric' })}. `}${t.detail ?? ''}`,
-        action: plantingDone ? { kind: 'planted', plantingIds: t.plantingIds } : t.kind === 'side-dress' || t.kind === 'prep' || t.kind === 'perennial-care' ? { kind: 'log', text: t.title, plantId: t.plantId, bedId: t.bedId, journalKind: t.kind === 'side-dress' ? 'fertilize' : 'amend' } : undefined,
+        ...base, id: `task-${t.kind}-${t.plantingIds[0]}-${t.date}`, priority: overdue || t.date === todayIso ? 1 : 2, category: 'task',
+        title: `${t.title}${squares}`,
+        detail: [due, t.kind === 'harden-off' ? hardenOffText(plant) : t.detail ?? ''].filter(Boolean).join(' '),
+        action: t.kind === 'direct-sow' ? { kind: 'planted', plantingIds: t.plantingIds }
+          : t.kind === 'side-dress' || t.kind === 'prep' || t.kind === 'perennial-care' || t.kind === 'harden-off'
+            ? { kind: 'log', text: t.title, plantId: t.plantId, bedId: t.bedId, journalKind: t.kind === 'side-dress' ? 'fertilize' : t.kind === 'harden-off' ? 'note' : 'amend' }
+            : undefined,
       });
     }
 
   // --- Pests & diseases
-  const risks: RiskItem[] = [...(season ? pestRisks(garden, season) : []), ...diseaseRisks(garden, weather.hourly, todayIso)];
-  for (const r of risks) {
-    if (r.level === 'low') continue;
-    items.push({
-      id: `risk-${r.id}`, priority: r.level === 'high' ? 1 : 2, category: r.kind === 'pest' ? 'pest' : 'disease', icon: r.icon,
-      title: `${r.name}: ${r.headline}`,
-      detail: `${r.action} (${r.crops.map((c) => PLANT_BY_ID[c]?.name ?? c).join(', ')})`,
-    });
-  }
+  items.push(...agendaRiskItems(garden, weather, season));
 
   // --- Soil (season prep: within 10 weeks before last frost, or in fall)
   const lf = parseIso(`${planningYear(garden.site, today)}-${garden.site.lastFrost}`);
@@ -162,6 +247,7 @@ export function buildAgenda({ garden, weather, season, events, readings, activeR
   const fall = today >= parseIso(`${today.getFullYear()}-${garden.site.firstFrost}`);
   if (prepTime || fall) {
     const y = planningYear(garden.site, today);
+    const untested: string[] = [];
     for (const bed of garden.beds) {
       const s = soilAdvice(bed, garden.site, y);
       if (s.amendment)
@@ -171,9 +257,14 @@ export function buildAgenda({ garden, weather, season, events, readings, activeR
           detail: `${s.amendment.lbTotal.toFixed(1)} lb for this bed. ${s.amendment.note}`,
           action: { kind: 'log', text: `Applied ${s.amendment.product} to ${bed.name}`, bedId: bed.id, journalKind: 'amend' },
         });
-      else if (!s.test)
-        items.push({ id: `soiltest-${bed.id}`, priority: 3, category: 'soil', icon: '🧪', bedId: bed.id, title: `${bed.name}: get a soil test before the season`, detail: 'pH and N-P-K from an extension lab tell you exactly what to add.' });
+      else if (!s.test) untested.push(bed.name);
     }
+    if (untested.length)
+      items.push({
+        id: 'soiltest', priority: 3, category: 'soil', icon: '🧪',
+        title: `Get a soil test before the season${untested.length === garden.beds.length && untested.length > 1 ? '' : `: ${untested.join(', ')}`}`,
+        detail: `${untested.length === garden.beds.length && untested.length > 1 ? 'None of your beds has one yet. ' : ''}pH and N-P-K from an extension lab tell you exactly what to add.`,
+      });
   }
 
   // --- What to sow/plant now that isn't in the plan yet
@@ -190,22 +281,22 @@ export function buildAgenda({ garden, weather, season, events, readings, activeR
 }
 
 /**
- * The look-ahead: scheduled tasks (incl. harvest windows opening) after the agenda's 3-day horizon,
- * up to `days` ahead — "what's coming in the next two weeks".
+ * The look-ahead: scheduled jobs (incl. harvest windows opening) that the agenda doesn't show yet —
+ * beyond its 3-day horizon (7 days for seed starting) and up to `days` ahead.
  */
 export function upcomingTasks(garden: Garden, todayIso: string, days = 14): Task[] {
   const today = parseIso(todayIso);
-  const from = isoDate(addDays(today, 4));
   const to = isoDate(addDays(today, days));
-  const years = [...new Set([seasonOfDate(garden.site, today), planningYear(garden.site, today)])];
+  const after = (t: Task) => isoDate(addDays(today, t.kind === 'start-indoors' ? 7 : 3));
+  const years = agendaSeasons(garden, today);
+  const journaled = (t: Task) => garden.journal.some((e) => e.text === t.title && e.date >= isoDate(addDays(parseIso(t.date), -14)));
   const seen = new Set<string>();
   const out: Task[] = [];
   for (const y of years)
     for (const t of gardenTasks(garden, y)) {
-      if (t.done || t.date < from || t.date > to) continue;
+      if (t.done || t.date <= after(t) || t.date > to) continue;
       if (t.kind === 'harvest' && PLANT_BY_ID[t.plantId]?.perennial) continue;
-      const journaled = garden.journal.some((e) => e.text === t.title && e.date >= isoDate(addDays(parseIso(t.date), -14)));
-      if ((t.kind === 'side-dress' || t.kind === 'prep' || t.kind === 'perennial-care') && journaled) continue;
+      if ((t.kind === 'side-dress' || t.kind === 'prep' || t.kind === 'perennial-care' || t.kind === 'harden-off') && journaled(t)) continue;
       const k = `${t.kind}|${t.bedId}|${t.plantId}|${t.date}`;
       if (seen.has(k)) continue;
       seen.add(k);
@@ -218,10 +309,10 @@ const ORDER: AgendaCategory[] = ['frost', 'heat', 'water', 'harvest', 'task', 'd
 const order = (c: AgendaCategory) => ORDER.indexOf(c);
 
 /** Plain-text digest for notifications. */
-export function agendaDigest(items: AgendaItem[], max = 8): { title: string; message: string } {
+export function agendaDigest(items: AgendaItem[], max = 8): { title: string; message: string; shown: AgendaItem[] } {
   const urgent = items.filter((i) => i.priority <= 1);
   const top = items.filter((i) => i.priority <= 2).slice(0, max);
-  const title = urgent.length ? `🌱 Garden: ${urgent.length} thing${urgent.length > 1 ? 's' : ''} need you today` : '🌱 Garden: all good today';
+  const title = urgent.length ? `🌱 Garden: ${urgent.length} thing${urgent.length > 1 ? 's need' : ' needs'} you today` : '🌱 Garden: all good today';
   const message = top.length ? top.map((i) => `${i.icon} ${i.title}`).join('\n') : 'Nothing urgent. Enjoy the garden!';
-  return { title, message };
+  return { title, message, shown: top };
 }

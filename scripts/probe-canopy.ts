@@ -9,6 +9,7 @@
 // StripOffsets at byte 524660, StripByteCounts at byte 372 (8-byte entries),
 // ModelPixelScale at 1049016, ModelTiepoint at 1049040 (EPSG:3857). ~1.19 m/px in Mercator metres.
 import { inflateSync } from 'node:zlib';
+import { pathToFileURL } from 'node:url';
 
 const BASE = 'https://dataforgood-fb-data.s3.amazonaws.com/forests/v1/alsgedi_global_v6_float/chm/';
 
@@ -58,7 +59,7 @@ export async function canopyWindow(lat: number, lon: number, half: number) {
   return { url, row, col, metresPerPx: scale * Math.cos((lat * Math.PI) / 180), downloadedBytes: bytes, rows };
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [lat, lon, half] = [Number(process.argv[2] ?? 40.0379), Number(process.argv[3] ?? -75.341), Number(process.argv[4] ?? 6)];
   const w = await canopyWindow(lat, lon, half);
   console.log(`${w.url}\nrow ${w.row} col ${w.col} · ${w.metresPerPx.toFixed(2)} m/px ground · ${w.downloadedBytes} bytes of strips`);

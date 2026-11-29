@@ -2,13 +2,15 @@ import { useState } from 'react';
 import { useGarden } from '../store.tsx';
 import { api } from '../api.ts';
 import { simulateSeason, type SeasonSim } from '../../core/simulate.ts';
-import { planningYear } from '../../core/schedule.ts';
 import { PLANT_BY_ID } from '../../core/plants.ts';
 import { addDays, fmtDate, isoDate } from '../../core/util.ts';
 import { Chart, Stat } from '../components/Chart.tsx';
 import { Status } from '../components/Field.tsx';
+import { PlanSection } from '../components/Page.tsx';
+import { PlantIcon } from '../components/PlantIcon.tsx';
 
-export function SimulateView() {
+/** "What if this plan met a real past year's weather?" — shown at the bottom of Plan. */
+export function SimulatePanel({ planYear }: { planYear: number }) {
   const { garden, server, selectedBedId, setSelectedBedId } = useGarden();
   const lastYear = new Date().getFullYear() - 1;
   const [year, setYear] = useState(lastYear);
@@ -26,7 +28,7 @@ export function SimulateView() {
       const latest = isoDate(addDays(new Date(), -7)); // the archive lags a few days
       const wanted = `${year + 1}-06-30`;
       const days = await api.archive(server, garden.site.lat, garden.site.lon, `${year}-01-01`, wanted < latest ? wanted : latest);
-      setResult(simulateSeason(garden, bed, days, year, planningYear(garden.site, new Date())));
+      setResult(simulateSeason(garden, bed, days, year, planYear));
     } catch (e: any) {
       setErr(e.message);
     } finally {
@@ -34,13 +36,13 @@ export function SimulateView() {
     }
   };
 
-  if (!bed) return <div className="view empty"><p>Add a bed to simulate.</p></div>;
+  if (!bed) return null;
+  const planned = bed.plantings.some((p) => p.season === planYear);
 
   return (
-    <div className="view">
-      <section className="card">
-        <h2>Season simulation</h2>
-        <p className="muted">Replays a real past year of weather at your location against a bed’s {planningYear(garden.site, new Date())} plan (including successions): when each crop would be ready, how often it would have been hit by frost or heat, and how much irrigation it would have needed.</p>
+    <>
+      <PlanSection id="simulate" title="Test the plan against a past year" summary={`${bed.name} · ${year} weather`} forceOpen={!!result} className="no-print">
+        <p className="muted small">Replays a real year of your weather against one bed’s {planYear} plan: when each crop would have been ready, frost and heat days it would have hit, and the watering it would have needed.</p>
         <div className="row gap wrap">
           <label className="row gap">Bed
             <select value={bed.id} onChange={(e) => { setSelectedBedId(e.target.value); setResult(null); }}>
@@ -52,10 +54,11 @@ export function SimulateView() {
               {Array.from({ length: 15 }, (_, i) => lastYear - i).map((y) => <option key={y} value={y}>{y}</option>)}
             </select>
           </label>
-          <button className="primary" onClick={run} disabled={busy}>{busy ? 'Simulating…' : 'Run simulation'}</button>
+          <button className="primary" onClick={run} disabled={busy || !planned}>{busy ? 'Simulating…' : 'Run simulation'}</button>
         </div>
+        {!planned && <p className="small muted">{bed.name} has nothing planned for {planYear} yet.</p>}
         {err && <Status tone="critical">{err}</Status>}
-      </section>
+      </PlanSection>
 
       {result && (
         <>
@@ -89,7 +92,7 @@ export function SimulateView() {
                     const p = PLANT_BY_ID[c.plantId];
                     return (
                       <tr key={c.plantingId}>
-                        <td><span aria-hidden="true">{p.icon}</span> {p.name}</td>
+                        <td><PlantIcon id={p.id} /> {p.name}</td>
                         <td className="tabular">{fmtDate(c.plantedOn)}</td>
                         <td className="tabular">{c.maturity ? fmtDate(c.maturity) : <Status tone="warning">not reached</Status>}</td>
                         <td className="tabular">{c.daysToHarvest ?? '—'} <span className="muted small">(cat. {p.daysToMaturity})</span></td>
@@ -107,6 +110,6 @@ export function SimulateView() {
           </section>
         </>
       )}
-    </div>
+    </>
   );
 }

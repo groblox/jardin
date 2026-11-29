@@ -5,25 +5,26 @@ export const DATA_DIR = process.env.DATA_DIR ?? join(process.cwd(), 'data');
 const BACKUP_DIR = () => join(DATA_DIR, 'backups');
 
 /**
- * Read a JSON file from DATA_DIR. A missing file returns `fallback`. A file that exists but
- * can't be parsed is moved aside (`<name>.corrupt-<time>`) rather than silently replaced on the
- * next write, so nothing is lost; the fallback is returned.
+ * Read a JSON file from DATA_DIR. A missing file gives `fallback`. A file that exists but can't be
+ * read or parsed (locked by a sync client, half-written, corrupt) is retried for `critical` files
+ * and then refuses to load: starting from defaults would overwrite the real data on the next save.
+ * Caches just fall back.
  */
-export async function readJson<T>(name: string, fallback: T): Promise<T> {
-  const path = join(DATA_DIR, name);
-  let text: string;
-  try {
-    text = await readFile(path, 'utf8');
-  } catch {
-    return fallback;
-  }
-  try {
-    return JSON.parse(text) as T;
-  } catch (e: any) {
-    const aside = `${path}.corrupt-${new Date().toISOString().replace(/[:.]/g, '-')}`;
-    console.error(`⚠️  ${name} is not valid JSON (${e.message}). Moved it to ${aside} and starting from defaults.`);
-    await rename(path, aside).catch(() => {});
-    return fallback;
+export async function readJson<T>(name: string, fallback: T, opts: { critical?: boolean } = {}): Promise<T> {
+  const file = join(DATA_DIR, name);
+  const tries = opts.critical ? 5 : 1;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return JSON.parse(await readFile(file, 'utf8')) as T;
+    } catch (e: any) {
+      if (e?.code === 'ENOENT') return fallback;
+      if (attempt >= tries) {
+        if (opts.critical) throw new Error(`Can't read ${file} (${e?.message ?? e}). Fix or move the file, then restart — Jardin won't replace it with defaults.`);
+        console.error(`Ignoring unreadable ${file}: ${e?.message ?? e}`);
+        return fallback;
+      }
+      await new Promise((r) => setTimeout(r, 400 * attempt));
+    }
   }
 }
 
@@ -48,14 +49,14 @@ export interface BackupInfo {
   name: string;
   /** When the snapshot was taken (ISO). */
   at: string;
-  reason: 'daily' | 'big-change' | 'restore';
+  reason: 'daily' | 'big-change' | 'overwrite';
   bytes: number;
 }
 
 const KEEP = 20;
 const stamp = (d: Date) => d.toISOString().slice(0, 16).replace(/[:T]/g, '-');
 
-/** Snapshot the current garden.json into backups/ (if it exists). */
+/** Snapshot the current garden.json into backups/ (null when there's no garden.json yet). */
 export async function snapshotGarden(reason: BackupInfo['reason']): Promise<string | null> {
   const src = join(DATA_DIR, 'garden.json');
   try {
@@ -84,7 +85,7 @@ export async function listBackups(): Promise<BackupInfo[]> {
     const s = await stat(join(BACKUP_DIR(), name)).catch(() => null);
     out.push({ name, at: `${m[1]}T${m[2]}:${m[3]}:00Z`, reason: m[4] as BackupInfo['reason'], bytes: s?.size ?? 0 });
   }
-  return out.sort((a, b) => b.at.localeCompare(a.at));
+  return out.sort((a, b) => b.at.localeCompare(a.at) || b.name.localeCompare(a.name));
 }
 
 export async function readBackup(name: string): Promise<unknown> {

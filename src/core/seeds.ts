@@ -1,10 +1,13 @@
 // Seed box and the season's seed / plant shopping list: how many seeds to sow or start indoors
-// for the plan (allowing for germination and seed age), what to buy as plants or sets, and by when.
-import type { Garden, SeedPacket } from './types.ts';
-import { PLANT_BY_ID } from './plants.ts';
+// for the plan (allowing for germination and seed age), what to buy as plants, crowns or sets, and by when.
+// Indoor starts use the same rules as the Seed starting card (seedstart.ts): own-seed transplants only,
+// the same sowing date and the same cell count.
+import type { BedPlanting, Garden, SeedPacket } from './types.ts';
+import { PLANT_BY_ID, type PlantType } from './plants.ts';
 import { plantCount } from './bed.ts';
 import { plantingStart } from './succession.ts';
-import { addDays, isoDate } from './util.ts';
+import { cellsFor, sowIndoorsDate, startsIndoors } from './seedstart.ts';
+import { isoDate } from './util.ts';
 
 /** Typical germination of fresh seed (fraction). Planning figures, not guarantees. */
 export const GERMINATION: Record<string, number> = {
@@ -12,7 +15,13 @@ export const GERMINATION: Record<string, number> = {
   kale: 0.8, chard: 0.75, broccoli: 0.8, cabbage: 0.8, cauliflower: 0.75, carrot: 0.6, beet: 0.7, radish: 0.85,
   turnip: 0.8, onion: 0.7, scallion: 0.7, leek: 0.7, pea: 0.8, bean: 0.8, 'pole-bean': 0.8, cucumber: 0.85,
   zucchini: 0.85, 'winter-squash': 0.8, melon: 0.8, corn: 0.75, basil: 0.8, parsley: 0.6, cilantro: 0.7, dill: 0.6,
-  chive: 0.65, mint: 0.6, thyme: 0.6, sage: 0.65, marigold: 0.75, nasturtium: 0.8, sunflower: 0.8,
+  chive: 0.65, thyme: 0.6, sage: 0.65, marigold: 0.75, nasturtium: 0.8, sunflower: 0.8,
+  jalapeno: 0.75, cayenne: 0.75, habanero: 0.65, poblano: 0.75, 'banana-pepper': 0.75, tomatillo: 0.8, okra: 0.65,
+  peanut: 0.7, 'brussels-sprouts': 0.8, kohlrabi: 0.8, 'bok-choy': 0.85, collards: 0.8, arugula: 0.85, celery: 0.55,
+  parsnip: 0.5, fennel: 0.7, pumpkin: 0.8, watermelon: 0.8, oregano: 0.6,
+  cowpea: 0.8, 'yardlong-bean': 0.75, 'malabar-spinach': 0.6, amaranth: 0.8, fava: 0.8, edamame: 0.75, butternut: 0.8,
+  'yellow-squash': 0.85, mizuna: 0.85, daikon: 0.8, 'napa-cabbage': 0.8, 'ground-cherry': 0.7, 'bitter-melon': 0.7,
+  'sour-gherkin': 0.7, 'garden-huckleberry': 0.8,
 };
 
 /** Years seed typically stays viable when stored cool and dry. */
@@ -20,16 +29,34 @@ export const SEED_LIFE_YEARS: Record<string, number> = {
   tomato: 4, 'cherry-tomato': 4, pepper: 2, eggplant: 4, lettuce: 3, 'leaf-lettuce': 3, spinach: 2, kale: 4, chard: 4,
   broccoli: 3, cabbage: 4, cauliflower: 4, carrot: 3, beet: 4, radish: 4, turnip: 4, onion: 1, scallion: 1, leek: 2,
   pea: 3, bean: 3, 'pole-bean': 3, cucumber: 5, zucchini: 4, 'winter-squash': 4, melon: 5, corn: 2, basil: 5,
-  parsley: 1, cilantro: 5, dill: 3, chive: 2, mint: 2, thyme: 3, sage: 3, marigold: 2, nasturtium: 5, sunflower: 5,
+  parsley: 1, cilantro: 5, dill: 3, chive: 2, thyme: 3, sage: 3, marigold: 2, nasturtium: 5, sunflower: 5,
+  jalapeno: 2, cayenne: 2, habanero: 2, poblano: 2, 'banana-pepper': 2, tomatillo: 3, okra: 2, peanut: 1,
+  'brussels-sprouts': 4, kohlrabi: 4, 'bok-choy': 3, collards: 4, arugula: 3, celery: 3, parsnip: 1, fennel: 3,
+  pumpkin: 4, watermelon: 4, oregano: 2,
+  cowpea: 3, 'yardlong-bean': 3, 'malabar-spinach': 2, amaranth: 4, fava: 3, edamame: 2, butternut: 4, 'yellow-squash': 4,
+  mizuna: 4, daikon: 4, 'napa-cabbage': 4, 'ground-cherry': 3, 'bitter-melon': 3, 'sour-gherkin': 5, 'garden-huckleberry': 4,
 };
 
 /** Crops normally planted from something other than seed. */
 const PROPAGULE: Record<string, string> = {
   potato: 'seed potatoes (pieces with 2+ eyes)',
   garlic: 'cloves (from seed garlic, not the grocery store)',
+  'sweet-potato': 'slips (rooted sprouts) from a nursery or your own sprouted tubers',
+  asparagus: '1-year-old crowns',
   strawberry: 'plants or bare-root crowns',
   mint: 'a plant (mint rarely comes true from seed)',
 };
+const SETS = new Set(['potato', 'garlic']);
+
+/**
+ * What gets bought for this planting instead of grown from your own seed (seed potatoes, crowns,
+ * nursery plants…), or null when it starts from seed. Same rule as the shopping list below.
+ */
+export function boughtAs(pl: BedPlanting, plant: PlantType): string | null {
+  if (PROPAGULE[plant.id]) return PROPAGULE[plant.id];
+  if (pl.method === 'transplant' && !startsIndoors(pl, plant)) return 'plants';
+  return null;
+}
 
 /** Spares for thinning, damping-off and slugs. */
 const SAFETY = 1.25;
@@ -46,7 +73,7 @@ export interface SeedNeed {
   seeds?: number;
   /** Cells or pots to fill when starting indoors. */
   cells?: number;
-  /** Have the seed or plants on hand by this date (the first start-indoors / sow / transplant date). */
+  /** Have the seed or plants on hand by this date (the first indoor sowing / sowing / planting date). */
   by: string;
   packets: SeedPacket[];
   status: SeedStatus;
@@ -83,8 +110,8 @@ export function packetsFor(garden: Garden, plantId: string): SeedPacket[] {
 }
 
 /**
- * What the season's plan still needs: everything planned but not yet in the ground, grouped by crop
- * and how it starts. Sorted by the date you need it.
+ * What the season's plan still needs: everything planned but not yet in the ground (or, for indoor
+ * starts, not yet sown), grouped by crop and how it starts. Sorted by the date you need it.
  */
 export function seedNeeds(garden: Garden, seasonYear: number): SeedNeed[] {
   const site = garden.site;
@@ -96,10 +123,11 @@ export function seedNeeds(garden: Garden, seasonYear: number): SeedNeed[] {
       const start = plantingStart(pl, site);
       let how: SeedNeed['how'];
       let by = start;
-      if (PROPAGULE[plant.id]) how = plant.id === 'potato' || plant.id === 'garlic' ? 'plant-sets' : 'buy-plants';
-      else if (pl.method === 'transplant' && plant.startIndoorsWeeks != null) {
+      if (PROPAGULE[plant.id]) how = SETS.has(plant.id) ? 'plant-sets' : 'buy-plants';
+      else if (startsIndoors(pl, plant)) {
+        if (pl.sownIndoorsOn) continue; // the seed is already in the cells
         how = 'start-indoors';
-        by = addDays(start, -Math.round((plant.startIndoorsWeeks + (plant.transplantWeeks ?? 0)) * 7));
+        by = sowIndoorsDate(plant, start);
       } else if (pl.method === 'transplant') how = 'buy-plants';
       else how = 'direct-sow';
       const key = `${plant.id}|${how}`;
@@ -118,14 +146,18 @@ export function seedNeeds(garden: Garden, seasonYear: number): SeedNeed[] {
   for (const need of out) {
     if (need.how === 'plant-sets' || need.how === 'buy-plants') {
       need.status = 'buy';
-      need.note = PROPAGULE[need.plantId] ? `Plant ${PROPAGULE[need.plantId]}` : 'Buy transplants (no indoor start planned)';
+      need.note = PROPAGULE[need.plantId] ? `Plant ${PROPAGULE[need.plantId]}` : 'Bought as plants (no indoor start planned)';
       continue;
     }
     need.packets = packetsFor(garden, need.plantId);
     const best = need.packets[0];
     const germ = expectedGermination(need.plantId, best, seasonYear);
-    need.seeds = Math.ceil((need.plants / germ) * SAFETY);
-    if (need.how === 'start-indoors') need.cells = Math.ceil(need.plants * SAFETY);
+    const bySeed = Math.ceil((need.plants / germ) * SAFETY);
+    if (need.how === 'start-indoors') {
+      // Two seeds per cell, thinned to the strongest (as the seed-starting instructions say).
+      need.cells = cellsFor(need.plants);
+      need.seeds = Math.max(2 * need.cells, bySeed);
+    } else need.seeds = bySeed;
     if (!best) need.status = 'need';
     else if (isSeedOld(best, seasonYear)) {
       need.status = 'old';
@@ -135,7 +167,7 @@ export function seedNeeds(garden: Garden, seasonYear: number): SeedNeed[] {
   return out.sort((a, b) => a.by.localeCompare(b.by) || (PLANT_BY_ID[a.plantId]?.name ?? '').localeCompare(PLANT_BY_ID[b.plantId]?.name ?? ''));
 }
 
-export const HOW_LABEL: Record<SeedNeed['how'], string> = {
+export const NEED_LABEL: Record<SeedNeed['how'], string> = {
   'start-indoors': 'Start indoors',
   'direct-sow': 'Sow in bed',
   'buy-plants': 'Buy plants',
@@ -149,7 +181,7 @@ export function shoppingListText(needs: SeedNeed[], seasonYear: number): string 
   for (const n of toBuy) {
     const p = PLANT_BY_ID[n.plantId];
     const qty = n.how === 'start-indoors' || n.how === 'direct-sow' ? `${n.seeds} seeds` : `${n.plants} ${n.how === 'plant-sets' ? 'sets' : 'plants'}`;
-    lines.push(`- ${p?.name ?? n.plantId}: ${qty} (${HOW_LABEL[n.how].toLowerCase()} by ${n.by})${n.status === 'old' ? ' — replace old packet' : ''}`);
+    lines.push(`- ${p?.name ?? n.plantId}: ${qty} (${NEED_LABEL[n.how].toLowerCase()} by ${n.by})${n.status === 'old' ? ' — replace old packet' : ''}`);
   }
   if (!toBuy.length) lines.push('Everything in the plan is covered by your seed box.');
   return lines.join('\n');

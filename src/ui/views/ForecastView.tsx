@@ -6,8 +6,9 @@ import { daySamples, pointDay } from '../../core/shade.ts';
 import { cToF, fmtDate, mmToIn, parseIso } from '../../core/util.ts';
 import { Chart } from '../components/Chart.tsx';
 import { Status } from '../components/Field.tsx';
+import { PageHeader } from '../components/Page.tsx';
 import { rampCss, DLI_SCALE_MAX } from '../sunColors.ts';
-import { PLANT_BY_ID } from '../../core/plants.ts';
+import { PlantIcon } from '../components/PlantIcon.tsx';
 
 export function ForecastView() {
   const { garden, weather, weatherError, refreshWeather } = useGarden();
@@ -44,7 +45,7 @@ export function ForecastView() {
     }));
   }, [garden.beds, forecast, site]);
 
-  if (weatherError) return <div className="view"><Status tone="critical">Weather unavailable: {weatherError}</Status> <button onClick={refreshWeather}>Retry</button></div>;
+  if (weatherError) return <div className="view"><PageHeader title="Weather" /><section className="card"><Status tone="critical">Couldn’t load the weather: {weatherError}</Status> <button onClick={refreshWeather}>Try again</button></section></div>;
   if (!weather) return <div className="view"><p className="muted">Loading forecast…</p></div>;
 
   const frostDays = forecast.filter((d) => d.tMinC <= 0);
@@ -52,10 +53,9 @@ export function ForecastView() {
 
   return (
     <div className="view forecast-view">
-      <div className="row between wrap gap">
-        <h2>16-day garden forecast</h2>
-        <span className="muted small">Open-Meteo · {weather.timezone} · updated {new Date(weather.fetchedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} <button className="link" onClick={refreshWeather}>refresh</button></span>
-      </div>
+      <PageHeader title="Weather"
+        sub={<>16-day forecast for {site.name} · Open-Meteo · updated {new Date(weather.fetchedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</>}
+        actions={<button onClick={refreshWeather}>Refresh</button>} />
 
       {(alerts.length > 0 || frostDays.length > 0) && (
         <section className="card">
@@ -81,13 +81,13 @@ export function ForecastView() {
           format={(v) => `${v.toFixed(0)}°`}
         />
         <Chart
-          ariaLabel="Forecast rain and evapotranspiration"
-          title="Water: expected rain vs. reference evapotranspiration (ET₀), inches"
+          ariaLabel="Forecast rain and water loss (evapotranspiration)"
+          title="Water: expected rain vs. water loss, inches"
           labels={labels}
           formatLabel={(_, i) => fmtDate(forecast[i].date, { weekday: 'long', month: 'short', day: 'numeric' })}
           series={[
             { id: 'rain', label: 'Rain', color: 'var(--series-1)', kind: 'bar', values: forecast.map((d) => mmToIn(d.precipMm)) },
-            { id: 'et0', label: 'ET₀ (evaporative demand)', color: 'var(--series-2)', kind: 'bar', values: forecast.map((d) => mmToIn(d.et0Mm)) },
+            { id: 'et0', label: 'Water loss (ET₀)', color: 'var(--series-2)', kind: 'bar', values: forecast.map((d) => mmToIn(d.et0Mm)) },
           ]}
           format={(v) => `${v.toFixed(2)}"`}
           height={170}
@@ -98,16 +98,16 @@ export function ForecastView() {
         <h3>Daily detail</h3>
         <div className="table-scroll">
           <table className="table">
-            <thead><tr><th>Day</th><th>Sky</th><th>High / Low</th><th>Rain</th><th>ET₀</th><th>Sunshine</th><th>GDD (50°F)</th></tr></thead>
+            <thead><tr><th>Day</th><th>Sky</th><th>High / Low</th><th>Rain</th><th title="Reference evapotranspiration (ET₀): how much water a lawn-like crop would lose that day">Water loss</th><th>Sunshine</th><th title="Growing degree-days above 50°F: how much warmth warm-season crops got">Warmth (GDD)</th></tr></thead>
             <tbody>
               {forecast.map((d) => {
                 const wc = WEATHER_CODES[d.weatherCode ?? -1];
                 return (
-                  <tr key={d.date}>
-                    <td className="tabular">{fmtDate(d.date, { weekday: 'short', month: 'short', day: 'numeric' })}</td>
+                  <tr key={d.date} className={d.tMinC <= 0 ? 'row-frost' : d.precipMm >= 6 ? 'row-rain' : undefined}>
+                    <td className="tabular">{d.date === weather.today ? <b>Today</b> : fmtDate(d.date, { weekday: 'short', month: 'short', day: 'numeric' })}</td>
                     <td>{wc ? <><span aria-hidden="true">{wc[1]}</span> {wc[0]}</> : '—'}</td>
                     <td className="tabular">{cToF(d.tMaxC).toFixed(0)}° / {cToF(d.tMinC).toFixed(0)}° {d.tMinC <= 0 && <Status tone="critical">frost</Status>}</td>
-                    <td className="tabular">{mmToIn(d.precipMm).toFixed(2)}"{d.precipProb != null ? ` · ${d.precipProb}%` : ''}</td>
+                    <td className="tabular">{d.precipMm >= 0.25 ? <>{mmToIn(d.precipMm).toFixed(2)}"</> : <span className="muted">—</span>}{d.precipProb != null && d.precipProb >= 10 ? <span className="muted"> · {d.precipProb}%</span> : ''}</td>
                     <td className="tabular">{mmToIn(d.et0Mm).toFixed(2)}"</td>
                     <td className="tabular">{d.sunshineH != null ? `${d.sunshineH.toFixed(1)} h` : '—'}</td>
                     <td className="tabular">{(gdd(d) * 1.8).toFixed(0)}</td>
@@ -129,7 +129,7 @@ export function ForecastView() {
               <tbody>
                 {bedLight.map(({ bed, days }) => (
                   <tr key={bed.id}>
-                    <td>{bed.name}<div className="muted small">{[...new Set(bed.plantings.map((p) => PLANT_BY_ID[p.plantId]?.icon))].join('')}</div></td>
+                    <td>{bed.name}<div className="muted small">{[...new Set(bed.plantings.map((p) => p.plantId))].map((id) => <PlantIcon key={id} id={id} />)}</div></td>
                     {days.map((d) => (
                       <td key={d.date} style={{ background: rampCss(d.dli / DLI_SCALE_MAX) }} className="tabular">
                         <b>{d.dli.toFixed(0)}</b>

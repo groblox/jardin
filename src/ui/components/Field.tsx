@@ -10,13 +10,20 @@ export function Field({ label, children, hint }: { label: string; children: Reac
   );
 }
 
+/** The number a NumberInput commits for `text`: clamped to [min, max]; null when it isn't a number. */
+export function clampedNumber(text: string, min?: number, max?: number): number | null {
+  const v = parseFloat(text);
+  if (!Number.isFinite(v)) return null;
+  return Math.min(max ?? Infinity, Math.max(min ?? -Infinity, v));
+}
+
 /**
- * Numeric input. By default every keystroke that parses is committed. With `commitOnBlur`, the value
- * is committed (clamped to min/max) only on blur or Enter — for fields where intermediate values do
- * damage or expensive work (bed size, latitude: typing "12" must not pass through "1").
+ * Numeric input. What you type is committed, clamped to min/max, on blur or Enter (and when the
+ * spinner arrows are used) — never keystroke by keystroke, so typing "12" doesn't pass through "1",
+ * and a flow of 0 or a pH of 40 can't be entered. Text that isn't a number puts the old value back.
  */
-export function NumberInput({ value, onChange, step = 1, min, max, suffix, commitOnBlur, label }: {
-  value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number; suffix?: string; commitOnBlur?: boolean; label?: string;
+export function NumberInput({ value, onChange, step = 1, min, max, suffix, label }: {
+  value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number; suffix?: string; label?: string;
 }) {
   const shown = Number.isFinite(value) ? String(+value.toFixed(4)) : '';
   const [text, setText] = useState(shown);
@@ -24,38 +31,24 @@ export function NumberInput({ value, onChange, step = 1, min, max, suffix, commi
   useEffect(() => {
     if (!focused.current) setText(shown);
   }, [shown]);
-  const commit = () => {
-    const v = parseFloat(text);
-    if (!Number.isFinite(v)) return setText(shown);
-    const c = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, v));
+  const commit = (t: string) => {
+    const c = clampedNumber(t, min, max);
+    if (c == null) return setText(shown);
     if (c !== value) onChange(c);
     setText(String(+c.toFixed(4)));
   };
-  if (commitOnBlur)
-    return (
-      <span className="num-input">
-        <input
-          type="number" inputMode="decimal" value={text} step={step} min={min} max={max} aria-label={label}
-          onFocus={() => (focused.current = true)}
-          onBlur={() => { focused.current = false; commit(); }}
-          onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-          onChange={(e) => setText(e.target.value)}
-        />
-        {suffix && <span className="suffix">{suffix}</span>}
-      </span>
-    );
   return (
     <span className="num-input">
       <input
-        type="number"
-        value={shown}
-        step={step}
-        min={min}
-        max={max}
-        aria-label={label}
+        type="number" inputMode="decimal" value={text} step={step} min={min} max={max} aria-label={label}
+        onFocus={() => (focused.current = true)}
+        onBlur={() => { focused.current = false; commit(text); }}
+        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
         onChange={(e) => {
-          const v = parseFloat(e.target.value);
-          if (Number.isFinite(v)) onChange(v);
+          setText(e.target.value);
+          // A spinner click or arrow key (an input event with no inputType; typing always has one) steps
+          // to a valid value: apply it straight away, so turning a map or a photo still previews live.
+          if (!(e.nativeEvent as InputEvent).inputType) commit(e.target.value);
         }}
       />
       {suffix && <span className="suffix">{suffix}</span>}

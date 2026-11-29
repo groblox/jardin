@@ -59,10 +59,11 @@ export interface PlantNow {
   until: Date;
 }
 
-/** Crops whose sowing/transplant window includes `today`. */
-export function plantNow(site: Site, today: Date): PlantNow[] {
+/** Crops whose sowing/transplant window includes `today` (optionally restricted to one season year). */
+export function plantNow(site: Site, today: Date, forYear?: number): PlantNow[] {
   const out: PlantNow[] = [];
-  for (const year of [today.getFullYear() - 1, today.getFullYear(), today.getFullYear() + 1]) {
+  const years = forYear != null ? [forYear] : [today.getFullYear() - 1, today.getFullYear(), today.getFullYear() + 1];
+  for (const year of years) {
     const season = seasonFor(site, year);
     for (const plant of PLANTS) {
       const t = plantTimeline(plant, season);

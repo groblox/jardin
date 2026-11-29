@@ -1,6 +1,8 @@
 // Find the sunniest spots on the property for a new bed of a given size.
-import type { Bed } from './types.ts';
+import type { Bed, Pt } from './types.ts';
+import { pointInPolygon } from './shade.ts';
 import type { SunMap } from './shade.ts';
+import { bedBounds, inBed } from './bedgeo.ts';
 
 export interface PlacementCandidate {
   x: number;
@@ -25,6 +27,8 @@ export interface PlacementOptions {
   targetHours?: number;
   count?: number;
   existingBeds?: Bed[];
+  /** Traced lot outline: beds must lie inside it. */
+  boundary?: Pt[];
 }
 
 function sat(values: ArrayLike<number>, cols: number, rows: number): Float64Array {
@@ -51,12 +55,19 @@ export function findBestPlacements(map: SunMap, o: PlacementOptions): PlacementC
   const n = cols * rows;
   const bad = new Float32Array(n);
   for (let i = 0; i < n; i++) bad[i] = map.blocked[i];
+  if (o.boundary && o.boundary.length >= 3)
+    for (let r = 0; r < rows; r++)
+      for (let c = 0; c < cols; c++) if (!pointInPolygon((c + 0.5) * cellFt, (r + 0.5) * cellFt, o.boundary)) bad[r * cols + c] = 1;
   for (const b of o.existingBeds ?? []) {
-    const c0 = Math.max(0, Math.floor((b.x - clear) / cellFt));
-    const r0 = Math.max(0, Math.floor((b.y - clear) / cellFt));
-    const c1 = Math.min(cols, Math.ceil((b.x + b.widthFt + clear) / cellFt));
-    const r1 = Math.min(rows, Math.ceil((b.y + b.lengthFt + clear) / cellFt));
-    for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) bad[r * cols + c] = 1;
+    const bb = bedBounds(b);
+    const c0 = Math.max(0, Math.floor((bb.x0 - clear) / cellFt));
+    const r0 = Math.max(0, Math.floor((bb.y0 - clear) / cellFt));
+    const c1 = Math.min(cols, Math.ceil((bb.x1 + clear) / cellFt));
+    const r1 = Math.min(rows, Math.ceil((bb.y1 + clear) / cellFt));
+    // A turned bed blocks the cells that touch it (plus the path around it), not its whole bounding box.
+    const turned = !!b.rotDeg && b.rotDeg % 90 !== 0;
+    for (let r = r0; r < r1; r++)
+      for (let c = c0; c < c1; c++) if (!turned || inBed(b, (c + 0.5) * cellFt, (r + 0.5) * cellFt, clear + cellFt * 0.71)) bad[r * cols + c] = 1;
   }
   const meet = new Float32Array(n);
   for (let i = 0; i < n; i++) meet[i] = map.sunHours[i] >= target ? 1 : 0;

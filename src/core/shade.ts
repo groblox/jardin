@@ -4,6 +4,7 @@
 import type { Obstacle, Site, Pt } from './types.ts';
 import { sunPosition, clearSky, solarDayStart, PAR_PER_W } from './solar.ts';
 import { DEG, addDays, monthDay, mod } from './util.ts';
+import { CROWN_K_LEAF_OFF, CROWN_K_LEAF_ON, heightfieldTransmission, hfSolidAt, type Heightfield } from './lidar.ts';
 
 export interface SunSample {
   t: number;
@@ -29,6 +30,20 @@ export interface CompiledObstacle {
   minY: number;
   maxX: number;
   maxY: number;
+  /** Kept for "can't plant here" but casts no shade (the LiDAR scan already contains it). */
+  noShade?: boolean;
+}
+
+/** Compiled obstacles plus, when the site uses a LiDAR scan, the height field and crown attenuation. */
+export type Compiled = CompiledObstacle[] & { hf?: Heightfield; k?: number };
+
+// The LiDAR height field for the current site (set by the UI / worker; absent on the server).
+let activeHf: Heightfield | null = null;
+export function setHeightfield(hf: Heightfield | null) {
+  activeHf = hf;
+}
+export function heightfieldFor(site: Site): Heightfield | null {
+  return site.shadeSource === 'lidar' && site.lidar ? activeHf : null;
 }
 
 const EVERGREEN_TAU = 0.1;
@@ -47,9 +62,11 @@ export function leafOn(site: Site, date: Date): boolean {
   return false;
 }
 
-export function compileObstacles(site: Site, date: Date): CompiledObstacle[] {
+export function compileObstacles(site: Site, date: Date): Compiled {
   const leaves = leafOn(site, date);
-  return site.obstacles.map((o) => {
+  const hf = heightfieldFor(site);
+  // With a scan, trees and buildings come from the scan; traced fences still cast shade.
+  const list: Compiled = site.obstacles.filter((o) => !hf || o.kind !== 'tree').map((o) => {
     let tau = 0;
     let bb: [number, number, number, number];
     if (o.kind === 'building') {
@@ -63,8 +80,13 @@ export function compileObstacles(site: Site, date: Date): CompiledObstacle[] {
       tau = o.transmittance;
       bb = [Math.min(o.x1, o.x2), Math.min(o.y1, o.y2), Math.max(o.x1, o.x2), Math.max(o.y1, o.y2)];
     }
-    return { o, tau, minX: bb[0], minY: bb[1], maxX: bb[2], maxY: bb[3] };
+    return { o, tau, minX: bb[0], minY: bb[1], maxX: bb[2], maxY: bb[3], noShade: !!hf && o.kind === 'building' };
   });
+  if (hf) {
+    list.hf = hf;
+    list.k = leaves ? CROWN_K_LEAF_ON : CROWN_K_LEAF_OFF;
+  }
+  return list;
 }
 
 export function pointInPolygon(x: number, y: number, pts: Pt[]): boolean {
@@ -91,7 +113,8 @@ function raySegment(px: number, py: number, dx: number, dy: number, ax: number, 
 }
 
 /** True if (x,y) sits on an obstacle footprint where nothing can be planted. */
-export function isBlockedGround(x: number, y: number, obs: CompiledObstacle[]): boolean {
+export function isBlockedGround(x: number, y: number, obs: Compiled): boolean {
+  if (obs.hf && hfSolidAt(obs.hf, x, y)) return true;
   for (const c of obs) {
     if (c.o.kind === 'building' && x >= c.minX && x <= c.maxX && y >= c.minY && y <= c.maxY && pointInPolygon(x, y, c.o.points)) return true;
     if (c.o.kind === 'tree' && Math.hypot(x - c.o.x, y - c.o.y) < Math.max(1, c.o.canopyRadiusFt * 0.15)) return true;
@@ -100,10 +123,11 @@ export function isBlockedGround(x: number, y: number, obs: CompiledObstacle[]): 
 }
 
 /** Fraction of the direct beam reaching (px,py) at height z0 (feet). */
-export function transmission(px: number, py: number, z0: number, s: SunSample, obs: CompiledObstacle[]): number {
+export function transmission(px: number, py: number, z0: number, s: SunSample, obs: Compiled): number {
   if (s.el <= 0) return 0;
   let trans = 1;
   for (const c of obs) {
+    if (c.noShade) continue;
     const o = c.o;
     if (o.kind === 'building') {
       if (o.heightFt <= z0) continue;
@@ -148,6 +172,7 @@ export function transmission(px: number, py: number, z0: number, s: SunSample, o
       }
     }
   }
+  if (obs.hf) trans *= heightfieldTransmission(obs.hf, px, py, z0, s, obs.k ?? CROWN_K_LEAF_ON);
   return trans;
 }
 
@@ -390,4 +415,15 @@ export function sunCategory(hours: number): { label: string; color: string } {
   if (hours >= 4) return { label: 'Part sun (4–6h)', color: '#a3c46c' };
   if (hours >= 2) return { label: 'Part shade (2–4h)', color: '#5b8f6b' };
   return { label: 'Shade (<2h)', color: '#3f5560' };
+}
+
+/**
+ * The site's sun-map inputs as a string: the map is recomputed only when this changes. The photo
+ * underlay, lot outline and name don't cast shade, nor do sky photos (they are per-bed measurements,
+ * applied to the bed analysis). The map frame (geo) only matters when a LiDAR scan supplies the shade,
+ * as does the scan's projected height grid (`hfVersion`).
+ */
+export function sunInputsKey(site: Site, hfVersion: number): string {
+  const scan = site.shadeSource === 'lidar';
+  return JSON.stringify({ ...site, geo: scan ? site.geo : undefined, underlay: undefined, boundary: undefined, name: undefined, skyPhotos: undefined, hf: scan ? hfVersion : 0 });
 }

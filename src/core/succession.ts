@@ -3,8 +3,8 @@
 // across seasons and "what can follow this crop" suggestions.
 import type { Bed, BedPlanting, Site } from './types.ts';
 import { PLANTS, PLANT_BY_ID, ROTATION_YEARS, type PlantType } from './plants.ts';
-import { plantTimeline, seasonFor, type Season } from './schedule.ts';
-import { addDays, isoDate, parseIso } from './util.ts';
+import { planningYear, plantTimeline, seasonFor, type Season } from './schedule.ts';
+import { addDays, fmtDate, isoDate, parseIso } from './util.ts';
 
 export interface Interval {
   start: Date;
@@ -75,14 +75,24 @@ export function squareHistory(bed: Bed, site: Site, col: number, row: number) {
     .sort((a, b) => a.iv.start.getTime() - b.iv.start.getTime());
 }
 
-/** Date ranges in which the crop may go into the bed this season. */
-export function plantingWindows(plant: PlantType, method: BedPlanting['method'], season: Season): [Date, Date][] {
+/**
+ * Date ranges in which the crop may go into the bed this season, each with its usual date
+ * (the packet's transplant date, the start of the sowing window, the fall sowing date).
+ */
+export function plantingWindows(plant: PlantType, method: BedPlanting['method'], season: Season): [Date, Date, Date][] {
   const t = plantTimeline(plant, season);
-  const w: [Date, Date][] = [];
-  if (method === 'transplant' && t.transplant) w.push([addDays(t.transplant, -7), addDays(t.transplant, 21)]);
-  if (t.directSow) w.push([t.directSow[0], t.directSow[1]]);
-  if (!w.length && t.transplant) w.push([addDays(t.transplant, -7), addDays(t.transplant, 21)]);
-  if (t.fallSow) w.push([addDays(t.fallSow, -7), addDays(t.fallSow, 14)]);
+  const w: [Date, Date, Date][] = [];
+  // Frost-tender transplants never go out before a week past the average last frost.
+  const safe = addDays(season.lastFrost, 7);
+  const outFrom = (d: Date) => (plant.frost === 'tender' && d < safe ? safe : d);
+  const transplantWindow = (tr: Date): [Date, Date, Date] => {
+    const from = outFrom(addDays(tr, -7));
+    return [from, addDays(tr, 21), tr < from ? from : tr];
+  };
+  if (method === 'transplant' && t.transplant) w.push(transplantWindow(t.transplant));
+  if (t.directSow) w.push([t.directSow[0], t.directSow[1], t.directSow[0]]);
+  if (!w.length && t.transplant) w.push(transplantWindow(t.transplant));
+  if (t.fallSow) w.push([addDays(t.fallSow, -7), addDays(t.fallSow, 14), t.fallSow]);
   return w.sort((a, b) => a[0].getTime() - b[0].getTime());
 }
 
@@ -125,8 +135,8 @@ export function scheduleSlot(
   const windows = plantingWindows(plant, method, season);
   if (!windows.length) return { ok: false, reason: `No planting window for ${plant.name} with your frost dates` };
   let lastConflict: string | null = null;
-  for (const [wi, [ws, we]] of windows.entries()) {
-    let cand = opts.earliest && opts.earliest > ws ? opts.earliest : ws;
+  for (const [wi, [, we, usual]] of windows.entries()) {
+    let cand = opts.earliest && opts.earliest > usual ? opts.earliest : usual;
     for (let guard = 0; guard < 50 && cand <= we; guard++) {
       const iv = { start: cand, end: addDays(cand, dur) };
       const clash = busy.find((b) => overlaps(iv as Interval, b));
@@ -143,6 +153,49 @@ export function scheduleSlot(
     }
   }
   return { ok: false, reason: lastConflict ? `Square busy (${lastConflict}) through ${plant.name}'s planting windows` : `Past ${plant.name}'s planting windows for ${seasonYear}` };
+}
+
+export type PlaceResult = ScheduleResult & { earlierThanShown?: boolean };
+
+/**
+ * Where a crop clicked into a square goes: the first free slot in its planting windows on or after
+ * the date the grid shows (so sliding to September and clicking lettuce plans fall lettuce). When
+ * nothing fits from that date on, the first free slot from `notBefore` (usually today) instead, so
+ * a grid left on a late date never blocks crops that fit earlier in the season.
+ */
+export function scheduleNear(
+  bed: Bed,
+  site: Site,
+  plant: PlantType,
+  method: BedPlanting['method'],
+  col: number,
+  row: number,
+  seasonYear: number,
+  shown: Date,
+  notBefore?: Date,
+): PlaceResult {
+  const from = notBefore && notBefore > shown ? notBefore : shown;
+  const near = scheduleSlot(bed, site, plant, method, col, row, seasonYear, { earliest: from });
+  if (near.ok) return near;
+  const any = scheduleSlot(bed, site, plant, method, col, row, seasonYear, { earliest: notBefore });
+  return any.ok ? { ...any, earlierThanShown: any.start < from } : any;
+}
+
+/** Whether a planting can sit in other squares on the same dates: in the bed and clear of other crops. */
+export function canMoveTo(bed: Bed, site: Site, pl: BedPlanting, col: number, row: number): { ok: true } | { ok: false; reason: string } {
+  const plant = PLANT_BY_ID[pl.plantId];
+  if (!plant) return { ok: false, reason: 'Unknown crop' };
+  const w = Math.round(bed.widthFt);
+  const h = Math.round(bed.lengthFt);
+  if (col < 0 || row < 0 || col + plant.span > w || row + plant.span > h) return { ok: false, reason: `${plant.name} needs ${plant.span}×${plant.span} squares there` };
+  const moved = { ...pl, col, row };
+  const iv = plantingInterval(pl, site);
+  const clash = bed.plantings.find((o) => o.id !== pl.id && PLANT_BY_ID[o.plantId] && sharesCell(cellsOf(o), cellsOf(moved)) && overlaps(iv, plantingInterval(o, site)));
+  if (clash) {
+    const oi = plantingInterval(clash, site);
+    return { ok: false, reason: `${PLANT_BY_ID[clash.plantId].name} is there ${fmtDate(oi.start)} – ${fmtDate(oi.end)}` };
+  }
+  return { ok: true };
 }
 
 export interface RotationIssue {
@@ -272,8 +325,107 @@ export function nextSuccession(bed: Bed, site: Site, pl: BedPlanting): Successio
   return best ? { ok: true, ...best } : { ok: false, reason: lastReason };
 }
 
+/**
+ * Every square of one sowing: the plantings of the same crop, season and way of starting that go
+ * into this bed on the same day as `pl` (itself included, in grid order). Painting carrots across
+ * eight squares makes eight plantings; this is what "all 8 squares" means.
+ */
+export function sowingOf(bed: Bed, site: Site, pl: BedPlanting): BedPlanting[] {
+  if (!PLANT_BY_ID[pl.plantId]) return [pl];
+  const day = isoDate(plantingStart(pl, site));
+  return bed.plantings
+    .filter((p) => p.id === pl.id || (p.plantId === pl.plantId && p.season === pl.season && p.method === pl.method && !!p.removedOn === !!pl.removedOn && isoDate(plantingStart(p, site)) === day))
+    .sort((a, b) => a.row - b.row || a.col - b.col);
+}
+
+/** The crops planned in one square for a season, in the order they go in. */
+export function squareSequence(bed: Bed, site: Site, col: number, row: number, season: number) {
+  return squareHistory(bed, site, col, row).filter((x) => x.pl.season === season);
+}
+
+/** The same calendar day `years` later (Feb 29 becomes Feb 28). */
+function shiftYears(d: Date, years: number): Date {
+  const out = new Date(d.getFullYear() + years, d.getMonth(), d.getDate());
+  return out.getMonth() === d.getMonth() ? out : new Date(d.getFullYear() + years, d.getMonth() + 1, 0);
+}
+
+export interface SeasonCopy {
+  /** New plantings for the target season (fresh ids, planned only). */
+  plantings: BedPlanting[];
+  /** Source plantings left out because their squares are taken in the target season, or no longer fit the bed. */
+  skipped: number;
+  /** Copies that would grow a family where it grew too recently, by family (the usual rotation check). */
+  repeats: { family: string; label: string; years: number; n: number }[];
+  /** How many of the copies the rotation check would flag. */
+  repeatCount: number;
+}
+
+/**
+ * A bed's plan for one season, redrawn for another: the same crops in the same squares on the same
+ * calendar days. Nothing is marked planted, sown or pulled. Perennials are left out (they are still
+ * there), as is anything whose squares are already taken in the target season. `nextId` makes the ids.
+ */
+export function copySeasonPlan(bed: Bed, site: Site, from: number, to: number, nextId: () => string): SeasonCopy {
+  const w = Math.round(bed.widthFt);
+  const h = Math.round(bed.lengthFt);
+  const out: BedPlanting[] = [];
+  let skipped = 0;
+  if (from === to) return { plantings: out, skipped, repeats: [], repeatCount: 0 };
+  const taken = bed.plantings.filter((p) => PLANT_BY_ID[p.plantId]).map((p) => ({ cells: cellsOf(p), iv: plantingInterval(p, site) }));
+  const source = bed.plantings
+    .filter((p) => p.season === from && PLANT_BY_ID[p.plantId] && !PLANT_BY_ID[p.plantId].perennial)
+    .sort((a, b) => plantingStart(a, site).getTime() - plantingStart(b, site).getTime());
+  for (const p of source) {
+    const plant = PLANT_BY_ID[p.plantId];
+    if (p.col < 0 || p.row < 0 || p.col + plant.span > w || p.row + plant.span > h) {
+      skipped++;
+      continue;
+    }
+    // The plan's date, not a late or early actual one.
+    const planned = p.plannedOn ? parseIso(p.plannedOn) : plantingStart(p, site);
+    const np: BedPlanting = { id: nextId(), plantId: p.plantId, col: p.col, row: p.row, season: to, method: p.method, plannedOn: isoDate(shiftYears(planned, to - from)) };
+    if (p.bought) np.bought = true;
+    if (p.count != null) np.count = p.count;
+    const iv = plantingInterval(np, site);
+    const cells = cellsOf(np);
+    if (taken.some((t) => sharesCell(t.cells, cells) && overlaps(iv, t.iv))) {
+      skipped++;
+      continue;
+    }
+    taken.push({ cells, iv });
+    out.push(np);
+  }
+  const ids = new Set(out.map((p) => p.id));
+  const byFamily = new Map<string, number>();
+  let repeatCount = 0;
+  for (const issue of rotationIssues({ ...bed, plantings: [...bed.plantings, ...out] }, site, to)) {
+    if (issue.level !== 'warn' || !ids.has(issue.plantingId)) continue;
+    const family = PLANT_BY_ID[out.find((p) => p.id === issue.plantingId)!.plantId].family;
+    byFamily.set(family, (byFamily.get(family) ?? 0) + 1);
+    repeatCount++;
+  }
+  const repeats = [...byFamily].map(([family, n]) => ({ family, label: familyName(family), years: ROTATION_YEARS[family] ?? 0, n })).sort((a, b) => b.n - a.n);
+  return { plantings: out, skipped, repeats, repeatCount };
+}
+
 /** Which season a calendar date belongs to (the season whose spring precedes it). */
 export function seasonOfDate(site: Site, d: Date): number {
   const y = d.getFullYear();
   return d >= addDays(seasonFor(site, y).lastFrost, -150) ? y : y - 1;
+}
+
+/**
+ * The season a view should open on: the planning year, unless nothing is planned in it and a later
+ * season has a plan (next year's garden drawn up in the fall, before this year's first frost).
+ * Looks at `plantings` first (one bed's, say), then at the whole garden's.
+ */
+export function seasonToShow(site: Site, today: Date, plantings: BedPlanting[], gardenPlantings: BedPlanting[] = plantings): number {
+  const plan = planningYear(site, today);
+  for (const list of [plantings, gardenPlantings]) {
+    const seasons = list.filter((p) => PLANT_BY_ID[p.plantId]).map((p) => p.season);
+    if (seasons.includes(plan)) return plan;
+    const later = seasons.filter((y) => y > plan);
+    if (later.length) return Math.min(...later);
+  }
+  return plan;
 }

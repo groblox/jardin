@@ -72,3 +72,24 @@ export const JOURNAL_KINDS: { id: JournalEntry['kind']; label: string; icon: str
   { id: 'sow', label: 'Sowed / planted', icon: '🌱' },
   { id: 'other', label: 'Other', icon: '•' },
 ];
+
+/** Is anything in the ground that could be picked (planted, not pulled, a crop that yields)? */
+export function somethingToHarvest(garden: Garden, todayIso: string): boolean {
+  return garden.beds.some((b) =>
+    b.plantings.some((p) => {
+      const plant = PLANT_BY_ID[p.plantId];
+      return !!plant && plant.yieldLbPerSqFt > 0 && !!p.plantedOn && p.plantedOn <= todayIso && !p.removedOn;
+    }),
+  );
+}
+
+/**
+ * The type a new journal entry starts as: the one used last (remembered by the page), else a harvest
+ * while something is growing and a note otherwise. `allowHarvest: false` (the quick note) never gives
+ * a harvest, which needs a quantity.
+ */
+export function defaultJournalKind(garden: Garden, todayIso: string, last?: string | null, allowHarvest = true): JournalEntry['kind'] {
+  const known = JOURNAL_KINDS.find((k) => k.id === last && (allowHarvest || k.id !== 'harvest'));
+  if (known) return known.id;
+  return allowHarvest && somethingToHarvest(garden, todayIso) ? 'harvest' : 'note';
+}

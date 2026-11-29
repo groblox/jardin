@@ -1,6 +1,8 @@
-import type { Bed, BedIrrigation, Garden, NotifySettings } from './types.ts';
-import { uid, parseIso, isoDate } from './util.ts';
-import { planningYear } from './schedule.ts';
+import type { Bed, BedIrrigation, Garden, NotifySettings, Site } from './types.ts';
+import { uid, parseIso, isoDate, addDays } from './util.ts';
+import { mapToLatLon } from './geo.ts';
+import { distanceKm } from './weather.ts';
+import { planningYear, seasonFor } from './schedule.ts';
 import { plantingInterval, scheduleSlot, seasonOfDate } from './succession.ts';
 import { getPlant } from './plants.ts';
 
@@ -36,14 +38,56 @@ export function newBed(partial: Partial<Bed> = {}): Bed {
 
 export const defaultNotify = (): NotifySettings => ({ dailyDigest: true, digestHour: 7, frostAlerts: true, publishSensors: true });
 
+/**
+ * The weather/sun location must be the lot itself. Older versions could place the aerial photo
+ * (geo) somewhere new while lat/lon stayed at the previous (sample) location.
+ */
+export function syncLocation(site: Site): Site {
+  if (!site.geo) return site;
+  const c = mapToLatLon(site, site.widthFt / 2, site.depthFt / 2);
+  if (distanceKm(c, site) <= 1) return site;
+  return { ...site, lat: +c.lat.toFixed(5), lon: +c.lon.toFixed(5) };
+}
+
+/**
+ * New frost dates, with every planned (not yet planted) crop of this season or later moved by the
+ * same amount — spring plantings by the change in last frost, fall ones by the change in first
+ * frost — so sowing, seed-starting and plant-out dates stay right for the new dates.
+ */
+export function withFrostDates(g: Garden, patch: Partial<Pick<Site, 'lastFrost' | 'firstFrost' | 'frostAt'>>, today = new Date()): { garden: Garden; moved: number } {
+  const site = { ...g.site, ...patch };
+  const current = seasonOfDate(g.site, today);
+  const todayIso = isoDate(today);
+  let moved = 0;
+  const beds = g.beds.map((b) => ({
+    ...b,
+    plantings: b.plantings.map((pl) => {
+      if (pl.plantedOn || pl.removedOn || !pl.plannedOn || pl.season < current) return pl;
+      const was = seasonFor(g.site, pl.season);
+      const now = seasonFor(site, pl.season);
+      const mid = (was.lastFrost.getTime() + was.firstFrost.getTime()) / 2;
+      const d = parseIso(pl.plannedOn);
+      const shift = d.getTime() < mid ? now.lastFrost.getTime() - was.lastFrost.getTime() : now.firstFrost.getTime() - was.firstFrost.getTime();
+      const days = Math.round(shift / 86400000);
+      if (!days) return pl;
+      const to = isoDate(addDays(d, days));
+      moved++;
+      return { ...pl, plannedOn: to < todayIso ? todayIso : to };
+    }),
+  }));
+  return { garden: { ...g, site, beds }, moved };
+}
+
 /** Bring older saved gardens up to the current shape. */
 export function migrateGarden(g: Garden, today = new Date()): Garden {
   const plan = planningYear(g.site, today);
   return {
     ...g,
+    site: syncLocation(g.site),
     journal: Array.isArray(g.journal) ? g.journal : [],
     seeds: Array.isArray(g.seeds) ? g.seeds : [],
     notify: { ...defaultNotify(), ...(g.notify ?? {}) },
+    sensors: Array.isArray(g.sensors) ? g.sensors : [],
     beds: g.beds.map((b) => ({
       ...b,
       soilTests: b.soilTests ?? [],
@@ -121,6 +165,7 @@ function sampleGardenRaw(): Garden {
       northDeg: 0,
       lastFrost: '04-15',
       firstFrost: '10-25',
+      frostAt: { lat: 39.95, lon: -75.16 },
       obstacles: [
         { id: 'house', kind: 'building', name: 'House', heightFt: 24, points: [[15, 62], [55, 62], [55, 92], [15, 92]] },
         { id: 'garage', kind: 'building', name: 'Garage', heightFt: 12, points: [[60, 70], [78, 70], [78, 92], [60, 92]] },

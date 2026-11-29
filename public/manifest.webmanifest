@@ -1,0 +1,18 @@
+{
+  "name": "Jardin",
+  "short_name": "Jardin",
+  "description": "Garden planning, sun & shade mapping, square-foot beds, and watering.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#fcfcfb",
+  "theme_color": "#fcfcfb",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

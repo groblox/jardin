@@ -1,7 +1,7 @@
 // Daily soil-water balance (FAO-56 single crop coefficient, root-zone depletion method).
-import type { Bed, DailyWeather, IrrigationEvent, SoilType } from './types.ts';
+import type { Bed, BedIrrigation, DailyWeather, IrrigationEvent, SoilType } from './types.ts';
 import { PLANT_BY_ID, type PlantType } from './plants.ts';
-import { clamp, lerp, parseIso, daysBetween, GAL_PER_IN_SQFT, mmToIn, localDateOf } from './util.ts';
+import { clamp, lerp, parseIso, daysBetween, GAL_PER_IN_SQFT, mmToIn, isoDate } from './util.ts';
 
 export const SOILS: Record<SoilType, { label: string; fc: number; wp: number }> = {
   sand: { label: 'Sand', fc: 0.1, wp: 0.04 },
@@ -25,6 +25,15 @@ export const MAD_BY_PLANT: Record<string, number> = {
   radish: 0.3, turnip: 0.5, onion: 0.3, scallion: 0.3, garlic: 0.3, leek: 0.3, pea: 0.35, bean: 0.45, 'pole-bean': 0.45,
   cucumber: 0.5, zucchini: 0.5, 'winter-squash': 0.5, melon: 0.4, corn: 0.5, basil: 0.4, parsley: 0.4, cilantro: 0.4,
   dill: 0.4, chive: 0.3, mint: 0.4, thyme: 0.5, sage: 0.5, strawberry: 0.2, marigold: 0.5, nasturtium: 0.5, sunflower: 0.45,
+  // FAO-56 Table 22 where listed (sweet potato 0.65, groundnut 0.5, celery 0.2, watermelon 0.4, pumpkin 0.35); else by similar crop.
+  jalapeno: 0.3, cayenne: 0.3, habanero: 0.3, poblano: 0.3, 'banana-pepper': 0.3, tomatillo: 0.4, okra: 0.5,
+  'sweet-potato': 0.65, peanut: 0.5, 'brussels-sprouts': 0.45, kohlrabi: 0.45, 'bok-choy': 0.3, collards: 0.45, arugula: 0.3,
+  celery: 0.2, parsnip: 0.35, fennel: 0.4, asparagus: 0.45, pumpkin: 0.35, watermelon: 0.4, rosemary: 0.6, oregano: 0.5,
+  lavender: 0.6, bay: 0.5,
+  // Pulses 0.45 (FAO-56), soybean 0.5, faba 0.45; squash/cucurbits as their kin; leafy Asian greens as bok choy; nightshades as tomatillo.
+  cowpea: 0.45, 'yardlong-bean': 0.45, fava: 0.45, edamame: 0.5, 'malabar-spinach': 0.4, amaranth: 0.4, butternut: 0.5,
+  'yellow-squash': 0.5, mizuna: 0.3, daikon: 0.3, 'napa-cabbage': 0.45, 'ground-cherry': 0.4, 'bitter-melon': 0.45,
+  'sour-gherkin': 0.5, 'garden-huckleberry': 0.4,
 };
 
 function active(pl: Bed['plantings'][number], date: Date): boolean {
@@ -166,7 +175,7 @@ export interface WaterSimOptions {
   sensor?: { date: string; fraction: number };
   startAvailable?: number;
   today?: string;
-  /** The garden's UTC offset, so irrigation timestamps land on the garden's calendar day. */
+  /** The site's UTC offset (from the weather), so a watering is counted on the site's local date. */
   utcOffsetSeconds?: number;
 }
 
@@ -176,8 +185,9 @@ export function simulateWater(bed: Bed, weather: DailyWeather[], events: Irrigat
   const etScale = opts.etScale ?? 1;
   const irrByDate = new Map<string, number>();
   for (const e of events) {
-    if (e.bedId !== bed.id || !Number.isFinite(e.depthMm)) continue;
-    const d = localDateOf(e.start, opts.utcOffsetSeconds);
+    // A corrupt event (NaN depth or time) would poison the whole balance; skip it.
+    if (e.bedId !== bed.id || !Number.isFinite(e.depthMm) || !Number.isFinite(Date.parse(e.start))) continue;
+    const d = opts.utcOffsetSeconds != null ? new Date(Date.parse(e.start) + opts.utcOffsetSeconds * 1000).toISOString().slice(0, 10) : isoDate(new Date(e.start));
     irrByDate.set(d, (irrByDate.get(d) ?? 0) + e.depthMm);
   }
   let D = (1 - (opts.startAvailable ?? 0.7)) * taw;
@@ -254,4 +264,20 @@ export function evaluateBed(
   });
   const rec = recommend(bed, sim, weather.today);
   return { sim, rec, sensorFraction };
+}
+
+/**
+ * Why a bed can't be switched to Automatic (which opens a real valve from the server), or null when it
+ * can: it needs the Jardin server running and a valve to open.
+ */
+export function autoWateringBlocker(server: boolean, irr: BedIrrigation): 'no-server' | 'no-valve' | null {
+  if (!server) return 'no-server';
+  if (!irr.valveEntity) return 'no-valve';
+  return null;
+}
+
+/** What Automatic will do, in one sentence — mirrors autoTick() in server/irrigation.ts. */
+export function autoSummary(irr: BedIrrigation): string {
+  const { windowStartHour: ws, windowEndHour: we, maxMinutes, rainSkipIn } = irr;
+  return `Once a day between ${ws}:00 and ${we}:00, when the root zone has dried past the refill point, the Jardin server opens ${irr.valveEntity ?? 'the valve'} for the time the model works out — at most ${+maxMinutes.toFixed(1)} min — and skips the day if ${+rainSkipIn.toFixed(2)}" or more of rain is expected today and tomorrow. It runs with this page closed.`;
 }

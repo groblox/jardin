@@ -106,5 +106,7 @@ export function compostNeeded(bed: Bed, inches = 1) {
 /** Volume to fill a new bed with Mel's-mix style blend (1/3 compost, 1/3 peat or coir, 1/3 coarse vermiculite). */
 export function bedFillMix(bed: Bed) {
   const cuft = (bed.widthFt * bed.lengthFt * bed.soilDepthIn) / 12;
-  return { cuft, each: cuft / 3 };
+  const each = cuft / 3;
+  // Usual retail sizes: compost in 1 cu ft bags, coarse vermiculite in 4 cu ft bags.
+  return { cuft, each, compostBags: Math.ceil(each), vermiculiteBags: Math.ceil(each / 4) };
 }

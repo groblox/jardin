@@ -1,5 +1,39 @@
+# Dependencies & build caches
 node_modules/
 dist/
+.vite/
+*.tsbuildinfo
+.venv/
+venv/
+__pycache__/
+
+# Local runtime data & personal backups
 data/
+*.bak
+*.backup
+*# Edit conflict*
+
+# Secrets & environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets.json
+pushover.json
+access-token.txt
+
+# Databases
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.sqlite*
+
+# Logs, OS & test artifacts
 *.log
 .DS_Store
+Thumbs.db
+.playwright-mcp/

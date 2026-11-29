@@ -1,21 +1,78 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Garden, Site } from '../../core/types.ts';
 import { useGarden } from '../store.tsx';
-import { api, type BackupInfo, type HaStatus } from '../api.ts';
-import { estimateFrostDates } from '../../core/weather.ts';
-import { migrateGarden, sampleGarden } from '../../core/defaults.ts';
+import { api, type BackupInfo, type ClaudeStatusInfo, type HaStatus, type PushoverStatus } from '../api.ts';
+import { SensorsSection } from '../sensors.tsx';
+import { frostDatesStale } from '../../core/weather.ts';
+import { useFrostEstimate } from '../frost.ts';
+import { PageHeader } from '../components/Page.tsx';
+import { StatusCard } from '../components/StatusCard.tsx';
+import { migrateGarden, sampleGarden, withFrostDates } from '../../core/defaults.ts';
 import { sunTimes } from '../../core/solar.ts';
 import { Field, NumberInput, Status } from '../components/Field.tsx';
 import { fmtTime } from '../format.ts';
+import { appLink } from '../../core/links.ts';
+import { APP_VERSION } from '../../core/serverFeatures.ts';
+import { claudeCardStatus, haCardStatus, notifyCardStatus } from '../settingsStatus.ts';
+import { loadTheme, saveTheme, type ThemeChoice } from '../prefs.ts';
+
+/** The jump list. Sensors and Notifications only exist with the server. */
+const SECTIONS: { id: string; label: string; server?: boolean }[] = [
+  { id: 'set-location', label: 'Location & frost' },
+  { id: 'set-display', label: 'Appearance' },
+  { id: 'set-ha', label: 'Home Assistant' },
+  { id: 'set-sensors', label: 'Sensors', server: true },
+  { id: 'set-notify', label: 'Notifications', server: true },
+  { id: 'set-claude', label: 'Claude' },
+  { id: 'set-data', label: 'Backups & data' },
+];
+
+function jumpTo(id: string) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  if (el instanceof HTMLDetailsElement && !el.open) el.open = true;
+  el.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
 
 export function SettingsView() {
-  const { garden, update, server, weather } = useGarden();
+  const { server } = useGarden();
+  return (
+    <div className="view settings-view">
+      <PageHeader title="Settings" sub={<span className="tabular">Jardin v{APP_VERSION}</span>} />
+      <nav className="settings-jump" aria-label="Settings sections">
+        {SECTIONS.filter((s) => server || !s.server).map((s) => (
+          <button key={s.id} className="chip" onClick={() => jumpTo(s.id)}>{s.label}</button>
+        ))}
+      </nav>
+      <LocationSection />
+      <DisplaySection />
+      <HaSection />
+      <SensorsSection />
+      <NotifySection />
+      <ClaudeSection />
+      <DataSection />
+      <p className="muted small tabular app-version">Jardin v{APP_VERSION} · {server ? 'Connected to Jardin server' : 'Browser-only mode'}</p>
+    </div>
+  );
+}
+
+/** Garden name, where it is, the lot and north (mostly set on Site & sun), and the frost dates. */
+function LocationSection() {
+  const { garden, update, weather, openSiteStep } = useGarden();
   const site = garden.site;
-  const setSite = (patch: Partial<Site>) => update((g) => ({ ...g, site: { ...g.site, ...patch } }));
+  const setSite = (patch: Partial<Site>) =>
+    update((g) => {
+      const site = { ...g.site, ...patch };
+      // Moving the location more than ~500 m means the photo placement no longer applies.
+      const geo = g.site.geo;
+      if (geo && (patch.lat != null || patch.lon != null) && Math.hypot(site.lat - geo.lat, (site.lon - geo.lon) * Math.cos((site.lat * Math.PI) / 180)) > 0.0045) site.geo = undefined;
+      return { ...g, site };
+    });
+  /** Hand-entered frost dates: planned crops move with them. */
+  const setFrost = (patch: Partial<Pick<Site, 'lastFrost' | 'firstFrost'>>) =>
+    update((g) => withFrostDates(g, { ...patch, frostAt: { lat: g.site.lat, lon: g.site.lon } }).garden);
   const [geoErr, setGeoErr] = useState<string | null>(null);
-  const [frostMsg, setFrostMsg] = useState<string | null>(null);
-  const [frostBusy, setFrostBusy] = useState(false);
-  const fileRef = useRef<HTMLInputElement>(null);
+  const frost = useFrostEstimate();
 
   const locate = () => {
     setGeoErr(null);
@@ -26,30 +83,96 @@ export function SettingsView() {
     );
   };
 
-  const estimateFrost = async () => {
-    setFrostBusy(true);
-    setFrostMsg(null);
-    try {
-      const y = new Date().getFullYear();
-      const days = await api.archive(server, site.lat, site.lon, `${y - 10}-01-01`, `${y - 1}-12-31`);
-      const f = estimateFrostDates(days, site.lat);
-      if (!f) setFrostMsg('No frosts found in the last 10 years — frost-free climate? Set dates manually.');
-      else {
-        setSite({ lastFrost: f.lastFrost, firstFrost: f.firstFrost });
-        setFrostMsg(`Median of ${f.years} years (night low ≤ 32°F at 2 m). Low spots and valleys can frost later — add a week of margin for tender crops.`);
-      }
-    } catch (e: any) {
-      setFrostMsg(`Failed: ${e.message}`);
-    } finally {
-      setFrostBusy(false);
-    }
-  };
+  const now = new Date();
+  const st = sunTimes(now.getFullYear(), now.getMonth(), now.getDate(), site.lat, site.lon);
+  const toMD = (v: string) => v.slice(5);
+  const fromMD = (md: string) => `${now.getFullYear()}-${md}`;
 
+  return (
+    <section id="set-location" className="card">
+      <h3>Location &amp; frost</h3>
+      <Field label="Garden name"><input value={site.name} onChange={(e) => setSite({ name: e.target.value })} /></Field>
+      <div className="setting-row">
+        <div>
+          <div className="field-label">Where it is</div>
+          <div className="tabular">{Math.abs(site.lat).toFixed(4)}° {site.lat >= 0 ? 'N' : 'S'}, {Math.abs(site.lon).toFixed(4)}° {site.lon >= 0 ? 'E' : 'W'}{site.geo ? <span className="muted small"> · from your lot on the aerial photo</span> : null}</div>
+          <div className="muted small">
+            {site.boundary ? `Lot traced on the map (${site.boundary.length} corners, ${site.widthFt}×${site.depthFt} ft overall)` : `Lot ${site.widthFt}×${site.depthFt} ft`} · north {site.northDeg}° from the top of the map
+          </div>
+        </div>
+        <button onClick={() => openSiteStep('yard')}>Open on Site &amp; sun</button>
+      </div>
+
+      <h4>Frost dates</h4>
+      <p className="muted small">Every sowing, seed-starting, planting-out and harvest date is counted from these; planned crops move when they change.</p>
+      {frostDatesStale(site) && !frost.msg && <Status tone="warning">These weren’t worked out for your location yet.</Status>}
+      <div className="grid2">
+        <Field label="Average last spring frost"><input type="date" value={fromMD(site.lastFrost)} onChange={(e) => e.target.value && setFrost({ lastFrost: toMD(e.target.value) })} /></Field>
+        <Field label="Average first fall frost"><input type="date" value={fromMD(site.firstFrost)} onChange={(e) => e.target.value && setFrost({ firstFrost: toMD(e.target.value) })} /></Field>
+      </div>
+      <div className="row gap wrap">
+        <button onClick={() => frost.run(site.lat, site.lon)} disabled={frost.busy}>{frost.busy ? 'Reading 10 years of local weather…' : 'Estimate from local weather history'}</button>
+        {frost.msg && <Status tone={frost.msg.tone}>{frost.msg.text}</Status>}
+      </div>
+
+      <details className="sub-details">
+        <summary className="small">Enter coordinates, lot size and north by hand</summary>
+        <div className="grid2">
+          <Field label="Latitude"><NumberInput value={site.lat} step={0.0001} min={-89} max={89} onChange={(v) => setSite({ lat: v })} /></Field>
+          <Field label="Longitude"><NumberInput value={site.lon} step={0.0001} min={-180} max={180} onChange={(v) => setSite({ lon: v })} /></Field>
+        </div>
+        <button className="small" onClick={locate}>Use this device’s location</button>
+        {geoErr && <Status tone="critical">{geoErr}</Status>}
+        <p className="muted small">Moving the garden more than about 500 m un-pins the aerial photo, so you’d trace the lot again.</p>
+        {!site.boundary && (
+          <div className="grid2">
+            <Field label="Lot width (left–right)"><NumberInput value={site.widthFt} min={10} max={1000} suffix="ft" onChange={(v) => setSite({ widthFt: v })} /></Field>
+            <Field label="Lot depth (top–bottom)"><NumberInput value={site.depthFt} min={10} max={1000} suffix="ft" onChange={(v) => setSite({ depthFt: v })} /></Field>
+          </div>
+        )}
+        <Field label="North on the map" hint="Bearing clockwise from the top of the map where true north points. Use a phone compass standing at the property facing the map's 'up' direction, then enter 360 − heading.">
+          <NumberInput value={site.northDeg} min={0} max={359} suffix="°" onChange={(v) => setSite({ northDeg: ((v % 360) + 360) % 360 })} />
+          <input type="range" min={0} max={359} value={site.northDeg} onChange={(e) => setSite({ northDeg: +e.target.value })} aria-label="North bearing" />
+        </Field>
+      </details>
+      <p className="muted small">Today: sunrise {st.sunrise ? fmtTime(st.sunrise.getTime(), weather?.timezone) : '—'}, sunset {st.sunset ? fmtTime(st.sunset.getTime(), weather?.timezone) : '—'}{weather ? ` (${weather.timezone})` : ''}, {st.dayLengthH.toFixed(1)} h of daylight, noon sun {st.noonElevation.toFixed(0)}° high.</p>
+    </section>
+  );
+}
+
+/** Light, dark or the device's setting — per browser (a phone outdoors may want light while the laptop is dark). */
+function DisplaySection() {
+  const [theme, setTheme] = useState<ThemeChoice>(loadTheme);
+  const choose = (t: ThemeChoice) => {
+    setTheme(t);
+    saveTheme(t);
+  };
+  const OPTS: [ThemeChoice, string][] = [['system', 'System'], ['light', 'Light'], ['dark', 'Dark']];
+  return (
+    <section id="set-display" className="card">
+      <div className="setting-row">
+        <div>
+          <h3>Appearance</h3>
+          <p className="muted small">Light is easiest to read outdoors in bright sun. Kept for this browser only.</p>
+        </div>
+        <div className="segmented" role="radiogroup" aria-label="Colour theme">
+          {OPTS.map(([v, label]) => (
+            <button key={v} role="radio" aria-checked={theme === v} className={theme === v ? 'active' : ''} onClick={() => choose(v)}>{label}</button>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function DataSection() {
+  const { garden, update, server } = useGarden();
+  const fileRef = useRef<HTMLInputElement>(null);
   const exportJson = () => {
     const blob = new Blob([JSON.stringify(garden, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `jardin-${site.name.replace(/\W+/g, '-').toLowerCase()}.json`;
+    a.download = `jardin-${garden.site.name.replace(/\W+/g, '-').toLowerCase()}.json`;
     a.click();
     URL.revokeObjectURL(a.href);
   };
@@ -64,63 +187,24 @@ export function SettingsView() {
       alert(e.message);
     }
   };
-
-  const now = new Date();
-  const st = sunTimes(now.getFullYear(), now.getMonth(), now.getDate(), site.lat, site.lon);
-  const toMD = (v: string) => v.slice(5);
-  const fromMD = (md: string) => `${now.getFullYear()}-${md}`;
-
   return (
-    <div className="view settings-view">
-      <section className="card">
-        <h3>Location</h3>
-        <div className="grid3">
-          <Field label="Garden name"><input value={site.name} onChange={(e) => setSite({ name: e.target.value })} /></Field>
-          <Field label="Latitude"><NumberInput commitOnBlur value={site.lat} step={0.0001} min={-89} max={89} onChange={(v) => setSite({ lat: v })} /></Field>
-          <Field label="Longitude"><NumberInput commitOnBlur value={site.lon} step={0.0001} min={-180} max={180} onChange={(v) => setSite({ lon: v })} /></Field>
+    <section id="set-data" className="card">
+      <h3>Backups &amp; data</h3>
+      <p className="muted small">{server ? 'Saved on the Jardin server (data/garden.json), so every device on your network sees the same garden.' : 'Saved in this browser only. Run the server to share it across devices.'}</p>
+      <div className="row gap wrap">
+        <button onClick={exportJson}>Download a backup (JSON)</button>
+        <button onClick={() => fileRef.current?.click()}>Restore from a backup…</button>
+        <input ref={fileRef} type="file" accept="application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importJson(f); }} />
+      </div>
+      {server && <Backups />}
+      <div className="danger-zone">
+        <div>
+          <b>Start over with the sample garden</b>
+          <p className="muted small">Replaces your lot, beds, plans and journal. Download a backup first.</p>
         </div>
-        <button onClick={locate}>Use my current location</button>
-        {geoErr && <Status tone="critical">{geoErr}</Status>}
-        <p className="muted small">Today: sunrise {st.sunrise ? fmtTime(st.sunrise.getTime(), weather?.timezone) : '—'}, sunset {st.sunset ? fmtTime(st.sunset.getTime(), weather?.timezone) : '—'}{weather ? ` (${weather.timezone})` : ''}, {st.dayLengthH.toFixed(1)} h of daylight, noon sun {st.noonElevation.toFixed(0)}° high.</p>
-      </section>
-
-      <section className="card">
-        <h3>Property</h3>
-        <div className="grid3">
-          <Field label="Width (left–right)"><NumberInput commitOnBlur value={site.widthFt} min={10} max={1000} suffix="ft" onChange={(v) => setSite({ widthFt: v })} /></Field>
-          <Field label="Depth (top–bottom)"><NumberInput commitOnBlur value={site.depthFt} min={10} max={1000} suffix="ft" onChange={(v) => setSite({ depthFt: v })} /></Field>
-          <Field label="North on the map" hint="Bearing clockwise from the top of the map where true north points. Use a phone compass standing at the property facing the map's 'up' direction, then enter 360 − heading.">
-            <NumberInput value={site.northDeg} min={0} max={359} suffix="°" onChange={(v) => setSite({ northDeg: ((v % 360) + 360) % 360 })} />
-            <input type="range" min={0} max={359} value={site.northDeg} onChange={(e) => setSite({ northDeg: +e.target.value })} aria-label="North bearing" />
-          </Field>
-        </div>
-      </section>
-
-      <section className="card">
-        <h3>Frost dates</h3>
-        <div className="grid3">
-          <Field label="Average last spring frost"><input type="date" value={fromMD(site.lastFrost)} onChange={(e) => e.target.value && setSite({ lastFrost: toMD(e.target.value) })} /></Field>
-          <Field label="Average first fall frost"><input type="date" value={fromMD(site.firstFrost)} onChange={(e) => e.target.value && setSite({ firstFrost: toMD(e.target.value) })} /></Field>
-        </div>
-        <button onClick={estimateFrost} disabled={frostBusy}>{frostBusy ? 'Analysing 10 years of weather…' : 'Estimate from local weather history'}</button>
-        {frostMsg && <p className="small">{frostMsg}</p>}
-      </section>
-
-      <HaSection />
-      <NotifySection />
-
-      <section className="card">
-        <h3>Data</h3>
-        <p className="muted small">{server ? 'Saved on the Jardin server (data/garden.json).' : 'Saved in this browser only. Run the server to share across devices.'}</p>
-        <div className="row gap wrap">
-          <button onClick={exportJson}>Export JSON</button>
-          <button onClick={() => fileRef.current?.click()}>Import JSON</button>
-          <input ref={fileRef} type="file" accept="application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importJson(f); }} />
-          <button className="danger" onClick={() => confirm('Replace everything with the sample garden?') && update(() => sampleGarden())}>Reset to sample</button>
-        </div>
-        {server && <Backups />}
-      </section>
-    </div>
+        <button className="danger" onClick={() => confirm('Replace everything with the sample garden? Your current garden will be lost unless you downloaded a backup.') && update(() => sampleGarden())}>Reset…</button>
+      </div>
+    </section>
   );
 }
 
@@ -131,15 +215,15 @@ function HaSection() {
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (server) api.haStatus().then((s) => { setStatus(s); setUrl(s.url ?? ''); }, () => {});
+    if (server) api.haStatus().then((s) => { setStatus(s); setUrl(s.url ?? ''); }, () => setStatus({ mode: 'manual', ok: false, error: 'The Jardin server didn’t answer' }));
   }, [server]);
 
+  const card = haCardStatus(server, status);
   if (!server) {
     return (
-      <section className="card">
-        <h3>Home Assistant</h3>
+      <StatusCard id="set-ha" title="Home Assistant" status={card}>
         <Status tone="warning">The Home Assistant connection runs on the Jardin server. Start it with <code>npm start</code>, or install the Home Assistant add-on.</Status>
-      </section>
+      </StatusCard>
     );
   }
   const save = async () => {
@@ -152,8 +236,7 @@ function HaSection() {
     }
   };
   return (
-    <section className="card">
-      <h3>Home Assistant</h3>
+    <StatusCard id="set-ha" title="Home Assistant" status={card}>
       {status && (
         <p>
           {status.mode === 'demo' && <Status tone="info">Demo mode — simulated sensors (sensor.demo_bed_N_soil_moisture) and valves (switch.demo_bed_N_valve)</Status>}
@@ -163,7 +246,7 @@ function HaSection() {
       )}
       {status?.mode !== 'addon' && (
         <>
-          <div className="grid2">
+          <div className="grid2 stack-phone">
             <Field label="Home Assistant URL"><input value={url} placeholder="http://homeassistant.local:8123" onChange={(e) => setUrl(e.target.value)} /></Field>
             <Field label="Long-lived access token" hint="Profile → Security → Long-lived access tokens. Stored only on the Jardin server."><input type="password" value={token} placeholder={status?.mode === 'manual' ? '•••••• (saved)' : ''} onChange={(e) => setToken(e.target.value)} autoComplete="off" /></Field>
           </div>
@@ -171,7 +254,60 @@ function HaSection() {
         </>
       )}
       <p className="muted small">Valves can be any <code>switch.*</code>, <code>valve.*</code> or <code>input_boolean.*</code>. Jardin always turns valves off at the end of a run, and again after a restart if a run was interrupted. As a second safety net, add an HA automation that turns each valve off after its max run time.</p>
-    </section>
+    </StatusCard>
+  );
+}
+
+/** Whether Auto-fill can ask Claude: the `claude` program on the server's computer, signed in with the gardener's own account. */
+function ClaudeSection() {
+  const { server } = useGarden();
+  const [status, setStatus] = useState<ClaudeStatusInfo | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const check = (refresh: boolean) => {
+    setBusy(true);
+    setErr(null);
+    api.claudeStatus(refresh).then(setStatus, (e) => setErr(e?.message ?? 'Couldn’t check')).finally(() => setBusy(false));
+  };
+  useEffect(() => {
+    if (server) check(false);
+  }, [server]);
+
+  return (
+    <StatusCard id="set-claude" title="Claude" status={claudeCardStatus(server, status, err)}>
+      <p className="muted small">
+        On the Beds page, <b>Auto-fill</b> can ask Claude how many of each crop is worth growing for your household and what else would suit the
+        empty squares. Jardin runs the <b>Claude Code</b> program on the computer that runs the Jardin server, signed in with your own Claude account,
+        so it keeps no key or password of its own. Only garden facts are sent (bed sizes, sun hours, frost dates, crop names), never your address,
+        coordinates or bed names. Without Claude, Auto-fill still works with rough built-in amounts.
+      </p>
+      {!server ? (
+        <Status tone="info">Claude is reached through the Jardin server; this page is running without it.</Status>
+      ) : err ? (
+        <Status tone="critical">{err}</Status>
+      ) : !status ? (
+        <p className="muted small">Checking…</p>
+      ) : status.available ? (
+        <p><Status tone="good">{status.message}</Status> <span className="muted small">Model: {status.model}</span></p>
+      ) : (
+        <>
+          <p><Status tone="warning">{status.message}</Status></p>
+          {status.reason === 'not-installed' && <p className="small">Install Claude Code on that computer, run <code>claude</code> once, and sign in with your Claude account.</p>}
+          {status.reason === 'not-signed-in' && <p className="small">In a terminal on that computer, run <code>claude</code> and sign in with your Claude account (the <code>/login</code> command).</p>}
+        </>
+      )}
+      {server && <button onClick={() => check(true)} disabled={busy}>{busy ? 'Checking…' : 'Check again'}</button>}
+      <details className="sub-details">
+        <summary className="small">Details</summary>
+        <ul className="small">
+          <li>Each plan is one short request (about 10–20 seconds) and counts toward your Claude plan’s usage like any other message.</li>
+          <li>Claude runs with no tools and none of your own Claude Code settings, so it can only answer the question it is asked. Its answer is checked before use: only crops in Jardin’s catalogue, with sane amounts.</li>
+          <li>An <code>ANTHROPIC_API_KEY</code> in the server’s environment is ignored, so planning always uses your subscription. Set <code>JARDIN_CLAUDE_USE_API_KEY=1</code> to allow it (billed per use).</li>
+          <li><code>JARDIN_CLAUDE_MODEL</code> chooses the model (default <code>sonnet</code>); <code>JARDIN_CLAUDE_BIN</code> points at the program if it isn’t on the server’s PATH.</li>
+          <li>The Home Assistant add-on and the Docker image don’t include Claude Code yet, so there Auto-fill uses the built-in amounts.</li>
+        </ul>
+      </details>
+    </StatusCard>
   );
 }
 
@@ -186,17 +322,28 @@ function NotifySection() {
   }, [server]);
   if (!server) return null;
   return (
-    <section className="card">
-      <h3>Notifications & Home Assistant sensors</h3>
+    <StatusCard id="set-notify" title="Notifications" status={notifyCardStatus(n, status)}>
+      <div className="setting-row">
+        <span>Send notifications with</span>
+        <div className="segmented" role="radiogroup" aria-label="Send notifications with">
+          <button role="radio" aria-checked={(n.via ?? 'ha') === 'ha'} className={(n.via ?? 'ha') === 'ha' ? 'active' : ''} onClick={() => set({ via: 'ha' })}>Home Assistant</button>
+          <button role="radio" aria-checked={n.via === 'pushover'} className={n.via === 'pushover' ? 'active' : ''} onClick={() => set({ via: 'pushover' })}>Pushover</button>
+        </div>
+      </div>
       <div className="grid3">
-        <Field label="Notify service" hint="e.g. notify.mobile_app_your_phone. Leave empty for a persistent notification in the HA UI.">
-          <input value={n.service ?? ''} placeholder="notify.mobile_app_…" onChange={(e) => set({ service: e.target.value || undefined })} />
-        </Field>
+        {n.via === 'pushover' ? (
+          <PushoverFields />
+        ) : (
+          <Field label="Notify service" hint="e.g. notify.mobile_app_your_phone. Leave empty for a persistent notification in the HA UI.">
+            <input value={n.service ?? ''} placeholder="notify.mobile_app_…" onChange={(e) => set({ service: e.target.value || undefined })} />
+          </Field>
+        )}
         <Field label="Daily digest at"><NumberInput value={n.digestHour} min={0} max={23} suffix=":00" onChange={(v) => set({ digestHour: Math.round(v) })} /></Field>
       </div>
+      <AppUrlField value={n.appUrl} onChange={(appUrl) => set({ appUrl })} />
       <label className="row gap"><input type="checkbox" checked={n.dailyDigest} onChange={(e) => set({ dailyDigest: e.target.checked })} /> Morning digest of today’s garden to-dos</label>
       <label className="row gap"><input type="checkbox" checked={n.frostAlerts} onChange={(e) => set({ frostAlerts: e.target.checked })} /> Afternoon frost alert when tender crops are at risk tonight</label>
-      <label className="row gap"><input type="checkbox" checked={n.publishSensors} onChange={(e) => set({ publishSensors: e.target.checked })} /> <span className="grow">Publish <code>sensor.jardin_&lt;bed&gt;_soil_water</code> and <code>sensor.jardin_todo_today</code> to Home Assistant (for dashboards & automations)</span></label>
+      <label className="row gap check-row"><input type="checkbox" checked={n.publishSensors} onChange={(e) => set({ publishSensors: e.target.checked })} /> <span>Publish <code>sensor.jardin_&lt;bed&gt;_soil_water</code> and <code>sensor.jardin_todo_today</code> to Home Assistant (for dashboards & automations)</span></label>
       <div className="row gap wrap">
         <button onClick={async () => { try { const d = await api.notifyTest(); setMsg(`Sent: ${d.title}`); setStatus(await api.notifyStatus()); } catch (e: any) { setMsg(e.message); } }}>Send digest now</button>
         {msg && <span className="small">{msg}</span>}
@@ -211,29 +358,90 @@ function NotifySection() {
       {status?.sent.length ? (
         <details>
           <summary className="small">Recent notifications</summary>
-          <ul className="journal-mini">{[...status.sent].reverse().map((x, i) => <li key={i}><b>{x.title}</b><pre className="small pre">{x.message}</pre></li>)}</ul>
+          <ul className="journal-mini">{[...status.sent].reverse().map((x, i) => <li key={i}><b>{x.title}</b><pre className="small pre">{x.message}</pre>{x.url && <div className="small muted">Opens {x.url}</div>}</li>)}</ul>
         </details>
       ) : null}
-    </section>
+    </StatusCard>
   );
 }
 
+/** Where your phone reaches Jardin: notifications link to it, so a tap opens the right page. */
+function AppUrlField({ value, onChange }: { value?: string; onChange: (v: string | undefined) => void }) {
+  const here = `${window.location.origin}${window.location.pathname}`;
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
+  const typed = (value ?? '').trim();
+  const { garden } = useGarden();
+  const sample = appLink(typed, { tab: 'water', bed: garden.beds[0]?.id });
+  return (
+    <Field label="Address for links in notifications" hint="Where your phone reaches Jardin, e.g. http://garden.local:8787. A notification about one thing then opens that page (a watering alert opens Water). Leave empty for no links.">
+      <span className="row gap wrap">
+        <input className="grow" value={value ?? ''} placeholder="http://garden.local:8787" inputMode="url" onChange={(e) => onChange(e.target.value || undefined)} />
+        {!local && typed !== here && <button className="small" onClick={() => onChange(here)}>Use this address</button>}
+      </span>
+      {typed && !sample && <Status tone="warning">Start with http:// or https://</Status>}
+      {typed && sample && <span className="muted small">Example link: {sample}</span>}
+      {local && !typed && <span className="muted small">You opened Jardin as “{window.location.host}”, which your phone can’t reach. Open it from your phone (or by this computer’s network name) and use “Use this address” there.</span>}
+    </Field>
+  );
+}
+function PushoverFields() {
+  const [st, setSt] = useState<PushoverStatus | null>(null);
+  const [token, setToken] = useState('');
+  const [user, setUser] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    api.pushover().then(setSt, (e) => setErr(e.message));
+  }, []);
+  const save = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      setSt(await api.pushoverSave({ token, user }));
+      setToken('');
+      setUser('');
+    } catch (e: any) {
+      setErr(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="span-all pushover">
+      <div className="grid2">
+        <Field label="Pushover app token" hint="pushover.net → Your Applications → create one for Jardin.">
+          <input type="password" value={token} autoComplete="off" placeholder={st?.hasToken ? '•••••• (saved)' : ''} onChange={(e) => setToken(e.target.value)} />
+        </Field>
+        <Field label="Your user key" hint="Shown at the top of your pushover.net dashboard.">
+          <input type="password" value={user} autoComplete="off" placeholder={st?.hasUser ? '•••••• (saved)' : ''} onChange={(e) => setUser(e.target.value)} />
+        </Field>
+      </div>
+      <div className="row gap wrap">
+        <button onClick={save} disabled={busy || (!token && !user)}>Save keys</button>
+        {st && <Status tone={st.configured ? 'good' : 'info'}>{st.configured ? 'Pushover keys saved on the Jardin server' : 'Not set up yet'}</Status>}
+        {err && <Status tone="critical">{err}</Status>}
+      </div>
+    </div>
+  );
+}
+
+/** Server-side snapshots of garden.json (taken before the first save each day and before big deletions). */
 function Backups() {
   const { update } = useGarden();
   const [list, setList] = useState<BackupInfo[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const load = () => api.backups().then(setList, (e) => setErr(e.message));
+  const load = () => api.backups().then((l) => { setList(l); setErr(null); }, (e) => setErr(e.message));
   useEffect(() => {
     load();
   }, []);
   const restore = async (b: BackupInfo) => {
-    if (!confirm(`Restore the garden as it was ${when(b.at)}? Your current garden can be brought back with undo.`)) return;
+    if (!confirm(`Restore the garden as it was ${when(b.at)}? It replaces the current garden — you can undo it straight after (Ctrl+Z).`)) return;
     setBusy(b.name);
     setErr(null);
     try {
       const g = await api.backup(b.name);
-      if (g?.version !== 1 || !Array.isArray(g.beds)) throw new Error('That backup is not a valid garden file');
+      if (g?.version !== 1 || !g.site || !Array.isArray(g.beds)) throw new Error('That backup is not a valid garden file');
       update(() => migrateGarden(g));
     } catch (e: any) {
       setErr(e.message);
@@ -241,20 +449,23 @@ function Backups() {
       setBusy(null);
     }
   };
+  const why = { daily: 'start of the day', 'big-change': 'before a big change', overwrite: 'before another device’s save was overwritten' } as const;
   return (
-    <details className="backups" onToggle={(e) => (e.target as HTMLDetailsElement).open && load()}>
-      <summary>Backups {list ? <span className="muted small">({list.length})</span> : null}</summary>
-      <p className="muted small">The server keeps a copy of the garden before the first save each day, and before any save that removes beds or many plantings or journal entries (an import or a reset, say). The newest 20 are kept in <code>data/backups</code>.</p>
+    <details className="sub-details backups" onToggle={(e) => e.currentTarget.open && load()}>
+      <summary className="small">Automatic backups on the server {list ? `(${list.length})` : ''}</summary>
+      <p className="muted small">A copy of the garden is kept before the first change each day, and before any change that deletes a bed, a building or tree, the lot outline, or lots of plantings or journal entries. The newest 20 are kept in <code>data/backups</code>.</p>
       {err && <Status tone="critical">{err}</Status>}
-      {list && !list.length && <p className="muted small">No backups yet — the first one is made with tomorrow’s first change.</p>}
-      <ul className="backup-list">
-        {list?.map((b) => (
-          <li key={b.name}>
-            <span className="grow">{when(b.at)} <span className="muted small">· {b.reason === 'big-change' ? 'before a big change' : 'start of day'} · {(b.bytes / 1024).toFixed(0)} KB</span></span>
-            <button className="small" disabled={busy === b.name} onClick={() => restore(b)}>{busy === b.name ? 'Restoring…' : 'Restore'}</button>
-          </li>
-        ))}
-      </ul>
+      {list && !list.length && <p className="muted small">No backups yet — the first one is made with the next change.</p>}
+      {list && list.length > 0 && (
+        <ul className="backup-list">
+          {list.map((b) => (
+            <li key={b.name}>
+              <span className="grow">{when(b.at)} <span className="muted small">· {why[b.reason] ?? b.reason} · {(b.bytes / 1024).toFixed(0)} KB</span></span>
+              <button className="small" disabled={busy === b.name} onClick={() => restore(b)}>{busy === b.name ? 'Restoring…' : 'Restore'}</button>
+            </li>
+          ))}
+        </ul>
+      )}
     </details>
   );
 }

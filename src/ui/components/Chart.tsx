@@ -116,6 +116,18 @@ export function Chart({ labels, series, height = 200, format = (v) => v.toFixed(
   const barW = Math.max(1, (groupW - gap * (groups.length - 1)) / Math.max(1, groups.length));
 
   const labelEvery = Math.max(1, Math.ceil(n / Math.max(3, Math.floor(iw / 70))));
+  const repeats = labels.some((l, i) => i > 0 && l === labels[i - 1]);
+  const tickIdx: number[] = [];
+  if (repeats) {
+    // Label the first point of each run (e.g. each day of hourly data), at least ~70 px apart.
+    let last = -Infinity;
+    labels.forEach((l, i) => {
+      if ((i === 0 || l !== labels[i - 1]) && x(i) - last >= 70) {
+        tickIdx.push(i);
+        last = x(i);
+      }
+    });
+  } else for (let i = 0; i < n; i += labelEvery) tickIdx.push(i);
 
   const onMove = (e: React.PointerEvent) => {
     const svg = ref.current;
@@ -156,7 +168,7 @@ export function Chart({ labels, series, height = 200, format = (v) => v.toFixed(
             </g>
           ))}
           <line x1={PAD.l} x2={W - PAD.r} y1={y(Math.max(lo, 0))} y2={y(Math.max(lo, 0))} className="baseline" />
-          {labels.map((l, i) => (i % labelEvery === 0 ? <text key={i} x={x(i)} y={H - 8} textAnchor="middle" className="axis-label">{l}</text> : null))}
+          {tickIdx.map((i) => <text key={i} x={x(i)} y={H - 8} textAnchor="middle" className="axis-label">{labels[i]}</text>)}
 
           {barSeries.map((s) => {
             const gi = groups.indexOf(s.stack ?? s.id);
