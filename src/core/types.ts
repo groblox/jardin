@@ -254,6 +254,14 @@ export interface LinkedSensor {
 }
 
 /** A seed packet in the seed box. */
+/** A paper-towel germination test: how many of the seeds tried came up. */
+export interface GerminationTest {
+  /** ISO date the result was counted. */
+  date: string;
+  tested: number;
+  sprouted: number;
+}
+
 export interface SeedPacket {
   id: string;
   plantId: string;
@@ -263,6 +271,8 @@ export interface SeedPacket {
   /** Rough amount left. */
   amount?: 'full' | 'half' | 'low' | 'empty';
   note?: string;
+  /** The latest germination test of this packet (see `core/seeds.ts` for how long it counts). */
+  germination?: GerminationTest;
 }
 
 export interface Garden {
