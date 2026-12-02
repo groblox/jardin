@@ -3,6 +3,7 @@
 //  - manual: URL + long-lived access token saved from the Settings page or env vars
 //  - demo:   no HA configured — simulated moisture sensors and valves so the app is usable
 import { readJson, writeJson } from './store.ts';
+import { entityReading, type EntityReading } from '../src/core/sensors.ts';
 
 export interface HaEntity {
   entity_id: string;
@@ -120,11 +121,14 @@ export async function getState(id: string): Promise<HaEntity | null> {
   }
 }
 
-export async function readNumber(id: string | undefined): Promise<number | null> {
-  if (!id) return null;
+/**
+ * An entity's number together with when it was last heard from (undefined = no such entity, or HA
+ * didn't answer). Check its age (`checkReading` / `freshValues`) before acting on the value.
+ */
+export async function readSensor(id: string | undefined): Promise<EntityReading | undefined> {
+  if (!id) return undefined;
   const s = await getState(id);
-  const v = s ? parseFloat(s.state) : NaN;
-  return Number.isFinite(v) ? v : null;
+  return s ? entityReading(s) : undefined;
 }
 
 export async function setSwitch(id: string, on: boolean): Promise<void> {

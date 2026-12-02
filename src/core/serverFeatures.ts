@@ -14,6 +14,7 @@ export const SERVER_FEATURES = {
   'required-base': 'refusing saves that don’t say which version they are based on',
   'single-instance': 'a guard against two servers using the same data folder',
   'plan-advice': 'asking Claude to size and suggest crops for Auto-fill',
+  'stale-bed-sensors': 'ignoring stale soil-moisture readings when watering',
 } as const;
 
 export type ServerFeature = keyof typeof SERVER_FEATURES;

@@ -4,7 +4,8 @@ import type { Bed, Garden, IrrigationEvent } from '../src/core/types.ts';
 import { evaluateBed, depthForMinutes } from '../src/core/water.ts';
 import { mmToIn, uid } from '../src/core/util.ts';
 import { readJson, writeJson } from './store.ts';
-import { readNumber, setSwitch } from './ha.ts';
+import { readSensor, setSwitch } from './ha.ts';
+import { agoWords, checkReading } from '../src/core/sensors.ts';
 import { getForecast } from './weather.ts';
 
 export interface ActiveRun {
@@ -146,11 +147,13 @@ export async function logManual(bedId: string, minutes: number, note?: unknown) 
 export async function evaluate(bed: Bed) {
   const g = getGarden();
   const weather = await getForecast(g.site.lat, g.site.lon);
-  const reading = await readNumber(bed.irrigation.moistureEntity);
-  return { ...evaluateBed(bed, weather, state.events, reading), reading, weather };
+  // A probe that stopped reporting keeps its last value in HA: past the limit, the water model decides.
+  const { value: reading, stale } = checkReading(await readSensor(bed.irrigation.moistureEntity), Date.now());
+  return { ...evaluateBed(bed, weather, state.events, reading), reading, stale, weather };
 }
 
-async function autoTick() {
+/** One pass of automatic watering (runs every few minutes). */
+export async function autoTick() {
   const g = getGarden();
   for (const bed of g.beds) {
     if (bed.irrigation.mode !== 'auto' || !bed.irrigation.valveEntity) continue;
@@ -171,7 +174,8 @@ async function autoTick() {
     // A day counts as handled once a decision is made; an error (HA unreachable, valve didn't answer…)
     // is retried on the next tick while the window is still open.
     const decide = (action: Decision['action'], message: string) => {
-      state.decisions[bed.id] = { bedId: bed.id, at: new Date().toISOString(), action, message };
+      const fallback = ev.stale ? ` · soil sensor is stale (last reported ${agoWords(ev.stale.hours)} ago), so the water model was used` : '';
+      state.decisions[bed.id] = { bedId: bed.id, at: new Date().toISOString(), action, message: message + fallback };
       if (action !== 'error') state.lastAutoDate[bed.id] = today;
     };
 

@@ -4,11 +4,12 @@ import { useGarden } from '../store.tsx';
 import { api, type HaEntityLite } from '../api.ts';
 import { autoSummary, autoWateringBlocker, evaluateBed, gallonsForDepth } from '../../core/water.ts';
 import { fmtDate, mmToIn } from '../../core/util.ts';
+import { agoWords } from '../../core/sensors.ts';
 import { Chart, Meter, Stat } from '../components/Chart.tsx';
 import { Field, NumberInput, Status } from '../components/Field.tsx';
 import { EmptyState, PageHeader } from '../components/Page.tsx';
 
-/** A bed's soil-moisture reading, from the store's one poll of every bed sensor (null = none / not read). */
+/** A bed's soil-moisture reading, from the store's one poll of every bed sensor (null = none / not read / stale). */
 function useReading(bed: Bed): number | null {
   const { readings } = useGarden();
   return bed.irrigation.moistureEntity ? (readings[bed.id] ?? null) : null;
@@ -73,8 +74,12 @@ function BedTab({ bed, active, onClick }: { bed: Bed; active: boolean; onClick: 
  * Nothing in Control needs the forecast, so it stays usable when the weather can't be loaded.
  */
 function BedWater({ bed, entities }: { bed: Bed; entities: HaEntityLite[] }) {
-  const { garden, update, weather, weatherError, refreshWeather, irrigation, refreshIrrigation, server } = useGarden();
+  const { garden, update, weather, weatherError, refreshWeather, irrigation, refreshIrrigation, server, staleSensors } = useGarden();
   const reading = useReading(bed);
+  const stale = bed.irrigation.moistureEntity ? staleSensors[bed.id] : undefined;
+  const staleNotice = stale && (
+    <p><Status tone="warning">Soil sensor is stale: it last reported {agoWords(stale.hours)} ago, so its reading is ignored.</Status></p>
+  );
   const [minutes, setMinutes] = useState<number | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
   const [confirmAuto, setConfirmAuto] = useState(false);
@@ -131,6 +136,7 @@ function BedWater({ bed, entities }: { bed: Bed; entities: HaEntityLite[] }) {
     summary = (
       <section className="card water-summary">
         <h3>{bed.name} · {area} sq ft</h3>
+        {staleNotice}
         {weatherError ? (
           <>
             <p><Status tone="critical">Couldn’t load the weather: {weatherError}</Status> <button onClick={refreshWeather}>Try again</button></p>
@@ -156,8 +162,9 @@ function BedWater({ bed, entities }: { bed: Bed; entities: HaEntityLite[] }) {
           <h3>{bed.name} · {area} sq ft</h3>
           <Status tone={recTone}>{rec.message}</Status>
         </div>
+        {staleNotice}
         <div className="stats">
-          <Stat label="Soil water available" value={`${Math.round(todayDay.available * 100)}%`} sub={ev.sensorFraction != null ? `sensor ${reading?.toFixed(1)}% → calibrated` : 'modelled (no sensor)'} />
+          <Stat label="Soil water available" value={`${Math.round(todayDay.available * 100)}%`} sub={ev.sensorFraction != null ? `sensor ${reading?.toFixed(1)}% → calibrated` : stale ? 'modelled (sensor stale)' : 'modelled (no sensor)'} />
           <Stat label="Root zone holds" value={`${mmToIn(ev.sim.taw).toFixed(2)}"`} sub={`refill below ${Math.round((1 - ev.sim.raw / ev.sim.taw) * 100)}% (most sensitive crop)`} />
           <Stat label="Plants use today" value={`${mmToIn(todayDay.etc).toFixed(2)}"`} sub={`${gallonsForDepth(bed, todayDay.etc).toFixed(1)} gal`} />
           <Stat label={rec.action === 'water-now' ? 'Water now' : 'Next watering'} value={rec.depthMm > 0 ? `${mmToIn(rec.depthMm).toFixed(2)}"` : '—'} sub={rec.depthMm > 0 ? `${rec.gallons.toFixed(1)} gal · ${rec.minutes.toFixed(0)} min${rec.date ? ' · ~' + fmtDate(rec.date) : ''}` : 'not needed'} />
