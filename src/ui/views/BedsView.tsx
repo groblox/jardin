@@ -591,7 +591,7 @@ export function BedsView() {
   return (
     <div className="view beds-view">
       <PageHeader title="Beds"
-        sub={<>{bed.widthFt} × {bed.lengthFt} ft{bedSun != null ? <> · about <b>{bedSun.toFixed(1)} h</b> of sun a day in season</> : ' · place it on the Site & sun map to see its sun'} · <button className="link small" onClick={() => openSiteStep('beds')}>View on sun map</button></>}
+        sub={<>{bed.widthFt} × {bed.lengthFt} ft{bedSun != null ? <> · about <b>{bedSun.toFixed(1)} h</b> of sun a day in season</> : ' · place it on the Site & sun map to see its sun'}<span className="sub-sep"> · </span><button className="link small sub-link" onClick={() => openSiteStep('beds')}>View on sun map</button></>}
         actions={<>
           <button className="with-icon" onClick={() => { setBrush(null); setMoving(null); setAutoFill(true); }} title="Pick vegetables and let Jardin (with Claude, when linked) work out how many and where"><Icon name="sparkle" size={15} /> Auto-fill</button>
           <SeasonPicker year={season} onChange={(y) => { seasonPicked.current = true; setSeason(y); setSel(null); }} />

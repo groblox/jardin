@@ -23,17 +23,21 @@ const SiteView = lazy(() => import('./views/SiteView.tsx').then((m) => ({ defaul
 const TABS: { id: Tab; label: string; short?: string; icon: IconName; inMore?: boolean }[] = [
   { id: 'today', label: 'Today', icon: 'today' },
   { id: 'beds', label: 'Beds', icon: 'beds' },
-  { id: 'plan', label: 'Plan', icon: 'plan' },
+  { id: 'plan', label: 'Plan', icon: 'plan', inMore: true },
   { id: 'water', label: 'Water', icon: 'water' },
-  { id: 'journal', label: 'Journal', icon: 'journal' },
+  { id: 'journal', label: 'Journal', icon: 'journal', inMore: true },
   { id: 'health', label: 'Health', icon: 'health', inMore: true },
   { id: 'site', label: 'Site & sun', short: 'Site', icon: 'site', inMore: true },
 ];
 
+// The phone's bottom bar has room for Today · Beds · Water · More; everything else is listed here.
 const MORE_TABS: { id: Tab; label: string; icon: IconName }[] = [
+  { id: 'plan', label: 'Plan', icon: 'plan' },
+  { id: 'journal', label: 'Journal', icon: 'journal' },
   { id: 'health', label: 'Health', icon: 'health' },
   { id: 'site', label: 'Site & sun', icon: 'site' },
   { id: 'forecast', label: 'Weather', icon: 'weather' },
+  { id: 'settings', label: 'Settings', icon: 'settings' },
 ];
 
 const TAB_LABELS: Record<Tab, string> = {
@@ -197,6 +201,7 @@ export function App() {
                   </button>
                 );
               })}
+              <p className="more-version muted small tabular" role="presentation">Jardin v{APP_VERSION}</p>
             </div>
           </>
         )}
