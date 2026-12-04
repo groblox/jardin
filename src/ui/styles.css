@@ -417,14 +417,14 @@ details.card[open] > summary { margin-bottom: 8px; }
 @media (max-width: 900px) {
   .site-layout, .plan-layout, .water-layout, .beds-layout { grid-template-columns: minmax(0, 1fr); }
   .palette { position: static; max-height: 320px; }
-  /* Phone: section tabs become a 6-item bottom bar (Today · Beds · Plan · Water · Journal · More). */
+  /* Phone: section tabs become a 4-item bottom bar (Today · Beds · Water · More). */
   .tabs {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
-    display: grid; grid-template-columns: repeat(6, 1fr); gap: 0;
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 0;
     background: var(--surface-1); border-top: 1px solid var(--border);
     padding: 4px 2px calc(4px + env(safe-area-inset-bottom));
   }
-  .tabs button { flex-direction: column; gap: 2px; padding: 5px 0 3px; font-size: 10.5px; border-radius: 8px; min-height: 48px; }
+  .tabs button { flex-direction: column; gap: 2px; padding: 5px 0 3px; font-size: 11.5px; border-radius: 8px; min-height: 48px; }
   .tabs button.in-more { display: none; }
   .tabs button.tab-more { display: inline-flex; }
   .tabs button .nav-dot { position: absolute; top: 5px; right: calc(50% - 17px); box-shadow: 0 0 0 2px var(--surface-1); }
@@ -439,16 +439,19 @@ details.card[open] > summary { margin-bottom: 8px; }
 .more-sheet {
   position: fixed; right: 8px; left: 8px; bottom: calc(58px + env(safe-area-inset-bottom) + 6px); z-index: 21;
   max-width: 340px; margin-left: auto; background: var(--surface-1); border: 1px solid var(--border);
+  /* A phone on its side is shorter than the list. */
+  max-height: calc(100dvh - 76px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto;
   border-radius: 14px; padding: 6px; box-shadow: 0 10px 32px rgba(0, 0, 0, 0.22);
   display: flex; flex-direction: column; gap: 2px;
 }
 button.more-item {
-  display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+  display: flex; flex-shrink: 0; align-items: center; gap: 10px; width: 100%; text-align: left;
   border: none; background: none; padding: 10px 12px; border-radius: 10px; font-size: 14px; color: var(--text-primary);
 }
 button.more-item:hover:not(:disabled) { background: var(--surface-2); }
 button.more-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 650; }
-@media (max-width: 420px) {
+.more-version { text-align: center; margin: 4px 0 2px; }
+@media (max-width: 480px) {
   .save-label { display: none; }
 }
 
@@ -1434,4 +1437,26 @@ button.help-tip-btn:hover, button.help-tip-btn.active {
   .app-banner { top: 0; }
   .side-col.sheet { max-height: 72vh; }
   .beds-view:has(.side-col.sheet) { padding-bottom: 70vh; }
+}
+
+/* --- Narrow phones: the whole top bar fits (2026-12-03) --- */
+/* Last in the file, so these win over the base and touch sizes above. Buttons stay 40 px for fingers.
+   The version is in the More sheet and Settings. */
+@media (max-width: 640px) {
+  .topbar { gap: 6px; padding-left: calc(4px + env(safe-area-inset-left)); padding-right: calc(6px + env(safe-area-inset-right)); }
+  .brand-ver { display: none; }
+  /* If room still runs out (huge text, a very narrow screen), the name gives way, never a control. */
+  button.brand { gap: 6px; padding: 6px 4px; min-width: 0; overflow: hidden; }
+  .topbar-right { gap: 2px; margin-left: auto; flex: none; }
+  .undo { gap: 0; }
+  button.wx-chip { gap: 3px; padding: 3px 7px; }
+  button.wx-chip .tabular { letter-spacing: -0.01em; }
+  .save-state { padding: 0 3px; }
+  /* The sun-map link takes its own line, so no separator is left hanging at the end of the one above. */
+  .page-sub .sub-sep { display: none; }
+  .page-sub button.sub-link { display: block; width: max-content; padding-left: 0; }
+}
+@media (max-width: 340px) {
+  .topbar button.icon-btn { width: 34px; }
+  .undo button { min-width: 0; }
 }
