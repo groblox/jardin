@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useGarden } from '../store.tsx';
 import { WEATHER_CODES } from '../../core/weather.ts';
 import { gdd, simulateGrowth } from '../../core/growth.ts';
@@ -10,11 +10,16 @@ import { PageHeader } from '../components/Page.tsx';
 import { rampCss, DLI_SCALE_MAX } from '../sunColors.ts';
 import { PlantIcon } from '../components/PlantIcon.tsx';
 
+/** Daily-detail rows shown before "Show all": the coming week. */
+const WEEK = 7;
+
 export function ForecastView() {
   const { garden, weather, weatherError, refreshWeather } = useGarden();
   const site = garden.site;
 
   const forecast = useMemo(() => (weather ? weather.daily.filter((d) => d.date >= weather.today) : []), [weather]);
+  // The table opens on the coming week; the further days are on request (the charts above still show all 16).
+  const [allDays, setAllDays] = useState(false);
 
   const alerts = useMemo(() => {
     if (!weather) return [];
@@ -100,7 +105,7 @@ export function ForecastView() {
           <table className="table">
             <thead><tr><th>Day</th><th>Sky</th><th>High / Low</th><th>Rain</th><th title="Reference evapotranspiration (ET₀): how much water a lawn-like crop would lose that day">Water loss</th><th>Sunshine</th><th title="Growing degree-days above 50°F: how much warmth warm-season crops got">Warmth (GDD)</th></tr></thead>
             <tbody>
-              {forecast.map((d) => {
+              {(allDays ? forecast : forecast.slice(0, WEEK)).map((d) => {
                 const wc = WEATHER_CODES[d.weatherCode ?? -1];
                 return (
                   <tr key={d.date} className={d.tMinC <= 0 ? 'row-frost' : d.precipMm >= 6 ? 'row-rain' : undefined}>
@@ -117,6 +122,9 @@ export function ForecastView() {
             </tbody>
           </table>
         </div>
+        {forecast.length > WEEK && (
+          <button className="link small" onClick={() => setAllDays((v) => !v)}>{allDays ? 'Show the coming week only' : `Show all ${forecast.length} days`}</button>
+        )}
       </section>
 
       {bedLight.length > 0 && (
