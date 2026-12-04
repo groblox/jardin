@@ -84,10 +84,29 @@ export interface EntityReading {
   changedAt?: string;
 }
 
+/** A Home Assistant state as a reading. Older HA has no `last_reported`, so fall back to the update times. */
+export function entityReading(e: {
+  state: string;
+  attributes?: { unit_of_measurement?: string };
+  last_reported?: string;
+  last_updated?: string;
+  last_changed?: string;
+}): EntityReading {
+  const v = parseFloat(e.state);
+  return {
+    value: Number.isFinite(v) ? v : null,
+    unit: e.attributes?.unit_of_measurement,
+    reportedAt: e.last_reported ?? e.last_updated ?? e.last_changed,
+    changedAt: e.last_changed,
+  };
+}
+
 export type SensorProblem =
   | { kind: 'missing' }
   | { kind: 'unavailable'; since?: string }
   | { kind: 'stale'; since: string; hours: number };
+
+export type StaleProblem = Extract<SensorProblem, { kind: 'stale' }>;
 
 /** What is wrong with this entity's reading, if anything. `undefined` = HA doesn't have the entity at all. */
 export function sensorProblem(r: EntityReading | undefined, nowMs: number): SensorProblem | null {
@@ -101,9 +120,25 @@ export function sensorProblem(r: EntityReading | undefined, nowMs: number): Sens
   return null;
 }
 
+/** One reading made safe to act on: a stale one gives no value, and says how stale it is. */
+export function checkReading(r: EntityReading | undefined, nowMs: number): { value: number | null; stale?: StaleProblem } {
+  const p = sensorProblem(r, nowMs);
+  return p?.kind === 'stale' ? { value: null, stale: p } : { value: r?.value ?? null };
+}
+
 /** Values safe to act on: a stale reading counts as no reading. */
 export function freshValues(readings: Record<string, EntityReading>, nowMs: number): Record<string, number | null> {
-  return Object.fromEntries(Object.entries(readings).map(([id, r]) => [id, sensorProblem(r, nowMs)?.kind === 'stale' ? null : r.value]));
+  return Object.fromEntries(Object.entries(readings).map(([id, r]) => [id, checkReading(r, nowMs).value]));
+}
+
+/** The stale readings among these, under the same keys as `freshValues`. */
+export function staleReadings(readings: Record<string, EntityReading>, nowMs: number): Record<string, StaleProblem> {
+  return Object.fromEntries(
+    Object.entries(readings).flatMap(([id, r]) => {
+      const { stale } = checkReading(r, nowMs);
+      return stale ? [[id, stale] as const] : [];
+    }),
+  );
 }
 
 /** "9 hours", "2 days": how long ago, for "last reading 9 hours ago". */

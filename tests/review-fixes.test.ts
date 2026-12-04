@@ -17,7 +17,7 @@ vi.mock('../server/ha.ts', () => ({
     ha.calls.push([id, on]);
     if (!on && ha.failClose) throw new Error('HA unavailable');
   },
-  readNumber: async () => null,
+  readSensor: async () => undefined,
 }));
 vi.mock('../server/weather.ts', () => ({ getForecast: async () => { throw new Error('offline'); } }));
 

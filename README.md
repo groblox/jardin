@@ -63,7 +63,7 @@ Out of season, Today still has something to show: a strip with days to the typic
   - soil type and depth, mulch,
   - reduced evaporation in shade.
 - The most drought-sensitive crop growing sets the refill point (FAO depletion fractions: spinach 20%, lettuce 30%, tomato 40%, squash 50%).
-- **Home Assistant soil-moisture sensors**, calibrated dry/wet, override the modelled state.
+- **Home Assistant soil-moisture sensors**, calibrated dry/wet, override the modelled state. A bed sensor that hasn't reported for 6 hours is ignored (automatic watering, the digest, published sensors and the page all fall back to the model), and the Water page says so.
 - Recommendations in inches, gallons and valve minutes.
 - Water now / stop / log hand-watering. **Automatic** mode waters inside a time window, skips for forecast rain, caps the runtime, and always closes valves (also after restarts).
 

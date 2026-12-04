@@ -8,6 +8,7 @@ import { bedSquareCentres } from '../core/bedgeo.ts';
 import { isoDate, parseIso } from '../core/util.ts';
 import { api, probeServer, setAuthHandler, type ApiError, type IrrigationStatus } from './api.ts';
 import { missingServerFeatures } from '../core/serverFeatures.ts';
+import { freshValues, staleReadings, type EntityReading, type StaleProblem } from '../core/sensors.ts';
 import { buildHash, parseHash, tabUsesBed, tabUsesSeason, type LinkTarget } from '../core/links.ts';
 import { applyMarks } from '../core/agendamarks.ts';
 import { agendaRiskItems, type AgendaItem } from '../core/today.ts';
@@ -73,8 +74,12 @@ interface Ctx {
   todayDate: Date;
   /** Active pest & disease items on Today's agenda (after Done / Snooze / Not-this-year marks). */
   agendaRisks: AgendaItem[];
-  /** Latest soil-moisture reading per bed id (server mode; refreshed every 30 s). The only sensor poll for beds. */
+  /**
+   * Latest soil-moisture reading per bed id (server mode; refreshed every 30 s). The only sensor poll for beds.
+   * A stale reading is null here; `staleSensors` says which beds those are and for how long.
+   */
   readings: Record<string, number | null>;
+  staleSensors: Record<string, StaleProblem>;
   sun: SunState;
   setSunPeriod: (p: SunPeriod, date?: string) => void;
   irrigation: IrrigationStatus | null;
@@ -193,7 +198,12 @@ export function GardenProvider({ children }: { children: ReactNode }) {
   const [weatherError, setWeatherError] = useState<string | null>(null);
   const [irrigation, setIrrigation] = useState<IrrigationStatus | null>(null);
   const [seasonWeather, setSeasonWeather] = useState<SeasonWeather | null>(null);
-  const [readings, setReadings] = useState<Record<string, number | null>>({});
+  const [bedSensors, setBedSensors] = useState<Record<string, EntityReading>>({});
+  // Age is judged each time the readings are polled, by the same rule the server uses.
+  const { readings, staleSensors } = useMemo(() => {
+    const now = Date.now();
+    return { readings: freshValues(bedSensors, now), staleSensors: staleReadings(bedSensors, now) };
+  }, [bedSensors]);
   const [tab, setTabState] = useState<Tab>(() => {
     try {
       const t = localStorage.getItem('jardin.tab');
@@ -586,12 +596,12 @@ export function GardenProvider({ children }: { children: ReactNode }) {
     if (!server) return;
     let live = true;
     const load = async () => {
-      const out: Record<string, number | null> = {};
+      const out: Record<string, EntityReading> = {};
       for (const b of garden.beds) {
         if (!b.irrigation.moistureEntity) continue;
-        out[b.id] = await api.value(b.irrigation.moistureEntity).then((r) => r.value, () => null);
+        out[b.id] = await api.value(b.irrigation.moistureEntity).catch(() => ({ value: null }));
       }
-      if (live) setReadings(out);
+      if (live) setBedSensors(out);
     };
     load();
     const t = setInterval(load, 30000);
@@ -746,14 +756,14 @@ export function GardenProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Ctx>(
     () => ({
-      ready, bootError, boot, authRequired, login, server, garden, update, weather, weatherError, refreshWeather, seasonWeather, todayIso, todayDate, agendaRisks, readings, sun, setSunPeriod, irrigation, refreshIrrigation,
+      ready, bootError, boot, authRequired, login, server, garden, update, weather, weatherError, refreshWeather, seasonWeather, todayIso, todayDate, agendaRisks, readings, staleSensors, sun, setSunPeriod, irrigation, refreshIrrigation,
       tab, setTab, openSiteStep, pendingSiteStep, clearPendingSiteStep, selectedBedId, setSelectedBedId, urlSeason, setUrlSeason, urlSeasonRef, pendingBrush, setPendingBrush, openBedsWithPlant, pendingPlanting, setPendingPlanting, openBedsAtPlanting, saveState, undo, redo, canUndo: past.current.length > 0, canRedo: future.current.length > 0,
       removeWithUndo, toast: toast && { id: toast.id, text: toast.text }, undoToast, dismissToast, serverMissing,
       conflict, resolveConflict, notice, clearNotice: () => setNotice(null),
       lidar: { grid: lidarGrid, hf, ...lidarStatus },
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ready, bootError, boot, authRequired, login, server, garden, weather, weatherError, seasonWeather, todayIso, todayDate, agendaRisks, readings, sun, irrigation, tab, pendingSiteStep, clearPendingSiteStep, selectedBedId, urlSeason, pendingBrush, openBedsWithPlant, pendingPlanting, openBedsAtPlanting, saveState, refreshWeather, refreshIrrigation, histV, lidarGrid, hf, lidarStatus, conflict, resolveConflict, notice, toast, undoToast, dismissToast, removeWithUndo, serverMissing],
+    [ready, bootError, boot, authRequired, login, server, garden, weather, weatherError, seasonWeather, todayIso, todayDate, agendaRisks, readings, staleSensors, sun, irrigation, tab, pendingSiteStep, clearPendingSiteStep, selectedBedId, urlSeason, pendingBrush, openBedsWithPlant, pendingPlanting, openBedsAtPlanting, saveState, refreshWeather, refreshIrrigation, histV, lidarGrid, hf, lidarStatus, conflict, resolveConflict, notice, toast, undoToast, dismissToast, removeWithUndo, serverMissing],
   );
   return <GardenCtx.Provider value={value}>{children}</GardenCtx.Provider>;
 }

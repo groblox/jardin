@@ -4,6 +4,7 @@ import type { LidarPayload } from '../core/lidar.ts';
 import { fetchForecast, fetchArchive, fetchSeasonWeather, type SeasonWeather } from '../core/weather.ts';
 import type { ServerHealth } from '../core/serverFeatures.ts';
 import type { Advice, AdviceRequest } from '../core/advice.ts';
+import type { EntityReading } from '../core/sensors.ts';
 
 const apiUrl = (p: string) => new URL('api/' + p, document.baseURI).toString();
 
@@ -210,7 +211,7 @@ export const api = {
   haConfig: (url: string, token: string) => j<HaStatus>('ha/config', { method: 'PUT', body: JSON.stringify({ url, token }) }),
   entities: () => j<HaEntityLite[]>('ha/entities'),
   history: (entity: string, hours: number) => j<{ t: number; v: number }[]>(`ha/history?entity=${encodeURIComponent(entity)}&hours=${hours}`),
-  value: (entity: string) => j<{ value: number | null }>(`ha/value?entity=${encodeURIComponent(entity)}`),
+  value: (entity: string) => j<EntityReading>(`ha/value?entity=${encodeURIComponent(entity)}`),
   surveyCanopy: (lat: number, lon: number, radiusM: number) => j<CanopyFetch>(`survey/canopy?lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}&radius=${Math.round(radiusM)}`),
   geocode: (q: string) => j<{ label: string; lat: number; lon: number }[]>(`geocode?q=${encodeURIComponent(q)}`),
   surveyOsm: (lat: number, lon: number, radiusM: number) => j<OsmFetch>(`survey/osm?lat=${lat.toFixed(6)}&lon=${lon.toFixed(6)}&radius=${Math.round(radiusM)}`),
