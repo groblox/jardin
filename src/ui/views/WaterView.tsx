@@ -78,6 +78,7 @@ function BedWater({ bed, entities }: { bed: Bed; entities: HaEntityLite[] }) {
   const [minutes, setMinutes] = useState<number | null>(null);
   const [setupOpen, setSetupOpen] = useState(false);
   const [confirmAuto, setConfirmAuto] = useState(false);
+  const [allLog, setAllLog] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [history, setHistory] = useState<{ t: number; v: number }[]>([]);
@@ -211,7 +212,7 @@ function BedWater({ bed, entities }: { bed: Bed; entities: HaEntityLite[] }) {
             <table className="table">
               <thead><tr><th>When</th><th>Minutes</th><th>Depth</th><th>Source</th><th>Note</th></tr></thead>
               <tbody>
-                {events.map((e) => (
+                {(allLog ? events : events.slice(0, LOG_ROWS)).map((e) => (
                   <tr key={e.id}>
                     <td className="tabular">{new Date(e.start).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</td>
                     <td className="tabular">{e.minutes}</td>
@@ -222,6 +223,9 @@ function BedWater({ bed, entities }: { bed: Bed; entities: HaEntityLite[] }) {
                 ))}
               </tbody>
             </table>
+          )}
+          {events.length > LOG_ROWS && (
+            <button className="link small" onClick={() => setAllLog((v) => !v)}>{allLog ? 'Show fewer' : `Show ${events.length - LOG_ROWS} more`}</button>
           )}
         </section>
       </div>
@@ -276,35 +280,53 @@ function BedWater({ bed, entities }: { bed: Bed; entities: HaEntityLite[] }) {
           <datalist id="ha-valves">{entities.filter((e) => /^(switch|valve|input_boolean)\./.test(e.id)).map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</datalist>
           <Field label="Soil moisture sensor"><input list="ha-sensors" value={bed.irrigation.moistureEntity ?? ''} placeholder="sensor.bed_1_soil_moisture" onChange={(e) => setIrr({ moistureEntity: e.target.value || undefined })} /></Field>
           <Field label="Valve / switch"><input list="ha-valves" value={valve ?? ''} placeholder="switch.bed_1_valve" onChange={(e) => setIrr({ valveEntity: e.target.value || undefined })} /></Field>
-          <h4>Sensor calibration</h4>
-          <p className="muted small">Cheap capacitive sensors read “%” that isn’t true water content. Record a reading when the bed is dry enough that plants droop, and one an hour after a deep soak.</p>
-          <div className="grid2">
-            <Field label="Dry reading"><NumberInput value={bed.irrigation.sensorDry} onChange={(v) => setIrr({ sensorDry: v })} /></Field>
-            <Field label="Wet reading"><NumberInput value={bed.irrigation.sensorWet} onChange={(v) => setIrr({ sensorWet: v })} /></Field>
-          </div>
-          {reading != null && (
-            <div className="row gap wrap small">
-              <span>Current: <b className="tabular">{reading.toFixed(1)}</b></span>
-              <button className="small" onClick={() => setIrr({ sensorDry: +reading.toFixed(1) })}>Use as dry</button>
-              <button className="small" onClick={() => setIrr({ sensorWet: +reading.toFixed(1) })}>Use as wet</button>
-            </div>
+          {/* Calibration only means something once a sensor is linked. */}
+          {bed.irrigation.moistureEntity && (
+            <>
+              <h4>Sensor calibration</h4>
+              <p className="muted small">Cheap capacitive sensors read “%” that isn’t true water content. Record a reading when the bed is dry enough that plants droop, and one an hour after a deep soak.</p>
+              <div className="grid2">
+                <Field label="Dry reading"><NumberInput value={bed.irrigation.sensorDry} onChange={(v) => setIrr({ sensorDry: v })} /></Field>
+                <Field label="Wet reading"><NumberInput value={bed.irrigation.sensorWet} onChange={(v) => setIrr({ sensorWet: v })} /></Field>
+              </div>
+              {reading != null && (
+                <div className="row gap wrap small">
+                  <span>Current: <b className="tabular">{reading.toFixed(1)}</b></span>
+                  <button className="small" onClick={() => setIrr({ sensorDry: +reading.toFixed(1) })}>Use as dry</button>
+                  <button className="small" onClick={() => setIrr({ sensorWet: +reading.toFixed(1) })}>Use as wet</button>
+                </div>
+              )}
+            </>
           )}
           <h4>System</h4>
           <div className="grid2">
             <Field label="Flow (whole bed)"><NumberInput value={bed.irrigation.flowGpm} step={0.05} min={0.01} max={50} suffix="gal/min" onChange={(v) => setIrr({ flowGpm: v })} /></Field>
             <Field label="Efficiency"><NumberInput value={bed.irrigation.efficiency} step={0.05} min={0.1} max={1} onChange={(v) => setIrr({ efficiency: v })} /></Field>
-            <Field label="Window start"><NumberInput value={bed.irrigation.windowStartHour} min={0} max={23} suffix="h" onChange={(v) => setIrr({ windowStartHour: Math.round(v) })} /></Field>
-            <Field label="Window end"><NumberInput value={bed.irrigation.windowEndHour} min={0} max={24} suffix="h" onChange={(v) => setIrr({ windowEndHour: Math.round(v) })} /></Field>
-            <Field label="Max run"><NumberInput value={bed.irrigation.maxMinutes} min={1} max={120} suffix="min" onChange={(v) => setIrr({ maxMinutes: v })} /></Field>
-            <Field label="Skip if rain ≥"><NumberInput value={bed.irrigation.rainSkipIn} step={0.05} min={0} max={5} suffix="in" onChange={(v) => setIrr({ rainSkipIn: v })} /></Field>
           </div>
           <p className="muted small">Drip: 0.5 gph emitters at 12" spacing on a 4×8 bed ≈ 0.27 gal/min. Measure by running into a bucket for a minute.</p>
+          {/* The window, run cap and rain skip are only read by Automatic (server/irrigation.ts), so they appear with it. */}
+          {mode === 'auto' || confirmAuto ? (
+            <>
+              <h4>Automatic watering</h4>
+              <div className="grid2">
+                <Field label="Window start"><NumberInput value={bed.irrigation.windowStartHour} min={0} max={23} suffix="h" onChange={(v) => setIrr({ windowStartHour: Math.round(v) })} /></Field>
+                <Field label="Window end"><NumberInput value={bed.irrigation.windowEndHour} min={0} max={24} suffix="h" onChange={(v) => setIrr({ windowEndHour: Math.round(v) })} /></Field>
+                <Field label="Max run"><NumberInput value={bed.irrigation.maxMinutes} min={1} max={120} suffix="min" onChange={(v) => setIrr({ maxMinutes: v })} /></Field>
+                <Field label="Skip if rain ≥"><NumberInput value={bed.irrigation.rainSkipIn} step={0.05} min={0} max={5} suffix="in" onChange={(v) => setIrr({ rainSkipIn: v })} /></Field>
+              </div>
+            </>
+          ) : (
+            <p className="muted small">The watering window, run limit and rain skip appear here when Mode is Automatic.</p>
+          )}
           <p className="muted small">{garden.site.name}{weather ? ` · weather from Open-Meteo (${weather.timezone})` : ''}.</p>
         </details>
       </aside>
     </div>
   );
 }
+
+/** Watering log rows shown before "Show more": the latest few are what you check. */
+const LOG_ROWS = 5;
 
 function SensorHistory({ bed, history }: { bed: Bed; history: { t: number; v: number }[] }) {
   return (

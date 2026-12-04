@@ -321,6 +321,7 @@ function NotifySection() {
     if (server) api.notifyStatus().then(setStatus, () => {});
   }, [server]);
   if (!server) return null;
+  const extrasOn = [n.appUrl && 'links on', n.publishSensors && 'sensors published'].filter(Boolean);
   return (
     <StatusCard id="set-notify" title="Notifications" status={notifyCardStatus(n, status)}>
       <div className="setting-row">
@@ -340,10 +341,14 @@ function NotifySection() {
         )}
         <Field label="Daily digest at"><NumberInput value={n.digestHour} min={0} max={23} suffix=":00" onChange={(v) => set({ digestHour: Math.round(v) })} /></Field>
       </div>
-      <AppUrlField value={n.appUrl} onChange={(appUrl) => set({ appUrl })} />
       <label className="row gap"><input type="checkbox" checked={n.dailyDigest} onChange={(e) => set({ dailyDigest: e.target.checked })} /> Morning digest of today’s garden to-dos</label>
       <label className="row gap"><input type="checkbox" checked={n.frostAlerts} onChange={(e) => set({ frostAlerts: e.target.checked })} /> Afternoon frost alert when tender crops are at risk tonight</label>
-      <label className="row gap check-row"><input type="checkbox" checked={n.publishSensors} onChange={(e) => set({ publishSensors: e.target.checked })} /> <span>Publish <code>sensor.jardin_&lt;bed&gt;_soil_water</code> and <code>sensor.jardin_todo_today</code> to Home Assistant (for dashboards & automations)</span></label>
+      {/* Set once and forgotten: tucked away, with what's on named in the summary so nothing hides silently. */}
+      <details className="sub-details">
+        <summary className="small">More options{extrasOn.length ? ` · ${extrasOn.join(', ')}` : ''}</summary>
+        <AppUrlField value={n.appUrl} onChange={(appUrl) => set({ appUrl })} />
+        <label className="row gap check-row"><input type="checkbox" checked={n.publishSensors} onChange={(e) => set({ publishSensors: e.target.checked })} /> <span>Publish <code>sensor.jardin_&lt;bed&gt;_soil_water</code> and <code>sensor.jardin_todo_today</code> to Home Assistant (for dashboards & automations)</span></label>
+      </details>
       <div className="row gap wrap">
         <button onClick={async () => { try { const d = await api.notifyTest(); setMsg(`Sent: ${d.title}`); setStatus(await api.notifyStatus()); } catch (e: any) { setMsg(e.message); } }}>Send digest now</button>
         {msg && <span className="small">{msg}</span>}

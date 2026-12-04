@@ -1293,8 +1293,6 @@ function PlantingPanel({ bed, pl, updateBed, onPlanned, moving, onMove }: { bed:
   return (
     <section className="card">
       <h3><PlantIcon id={plant.id} /> {plant.name}</h3>
-      <p className="muted small">{plant.family} · {plant.season}-season · {plant.frost} · {plant.feeder} feeder · pH {plant.ph[0]}–{plant.ph[1]} · {plant.minSunHours}–{plant.idealSunHours}h sun</p>
-      {plant.notes && <p className="small">{plant.notes}</p>}
       {!pl.plantedOn && <p className="small"><b>In the square:</b> {plantingGuide(pl, plant)}</p>}
       {clash && <Status tone="warning">Overlaps another crop in these squares — adjust the dates.</Status>}
       {group.length > 1 && (
@@ -1322,9 +1320,12 @@ function PlantingPanel({ bed, pl, updateBed, onPlanned, moving, onMove }: { bed:
         <Field label="Planted on">
           <input type="date" value={pl.plantedOn ?? ''} onChange={(e) => change((p) => ({ ...p, plantedOn: e.target.value || undefined }))} />
         </Field>
-        <Field label="Pulled on">
-          <input type="date" value={pl.removedOn ?? ''} onChange={(e) => change((p) => ({ ...p, removedOn: e.target.value || undefined }))} />
-        </Field>
+        {/* Nothing can be pulled before it is planted; until then "Pulled on" is just noise. */}
+        {(scope.some((p) => p.plantedOn) || pl.removedOn) && (
+          <Field label="Pulled on">
+            <input type="date" value={pl.removedOn ?? ''} onChange={(e) => change((p) => ({ ...p, removedOn: e.target.value || undefined }))} />
+          </Field>
+        )}
         {plant.span === 1 && (
           <Field label={scope.length > 1 ? 'Plants in each square' : 'Plants in square'}><NumberInput value={plantCount(pl, plant)} min={1} max={32} onChange={(v) => change((p) => ({ ...p, count: Math.round(v) }))} /></Field>
         )}
@@ -1361,9 +1362,15 @@ function PlantingPanel({ bed, pl, updateBed, onPlanned, moving, onMove }: { bed:
           {harvested.length > 0 && <p className="small muted">{harvested.length} harvest{harvested.length > 1 ? 's' : ''} logged: {harvested.map((e) => `${e.qty} ${e.unit}`).join(', ')}</p>}
         </>
       )}
-      <h4>Companions</h4>
-      <p className="small"><b>Good:</b> {plant.companions.map((id) => PLANT_BY_ID[id]?.name ?? id).join(', ') || '—'}</p>
-      <p className="small"><b>Avoid:</b> {plant.avoid.map((id) => PLANT_BY_ID[id]?.name ?? id).join(', ') || '—'}</p>
+      {/* Reference facts: worth a look while planning, not every time a square is opened. Clashes and sun
+          shortfalls already show in Checks, so nothing that needs action hides in here. */}
+      <details className="sub-details">
+        <summary className="small">About {plant.name}: sun, soil &amp; companions</summary>
+        <p className="muted small">{plant.family} · {plant.season}-season · {plant.frost} · {plant.feeder} feeder · pH {plant.ph[0]}–{plant.ph[1]} · {plant.minSunHours}–{plant.idealSunHours}h sun</p>
+        {plant.notes && <p className="small">{plant.notes}</p>}
+        <p className="small"><b>Good companions:</b> {plant.companions.map((id) => PLANT_BY_ID[id]?.name ?? id).join(', ') || '—'}</p>
+        <p className="small"><b>Avoid:</b> {plant.avoid.map((id) => PLANT_BY_ID[id]?.name ?? id).join(', ') || '—'}</p>
+      </details>
       <button className="danger" onClick={() => removeWithUndo(scope.length > 1 ? `Deleted ${plant.name} (${fmtDate(iv.start)}) from ${scope.length} ${sqs} in ${bed.name}` : `Deleted ${plant.name} planting (${fmtDate(iv.start)}) from ${bed.name}`, withBed(bed.id, (b) => ({ ...b, plantings: b.plantings.filter((p) => !scopeIds.has(p.id)) })))}>{scope.length > 1 ? `Delete all ${scope.length} ${sqs}` : 'Delete planting'}</button>
     </section>
   );
