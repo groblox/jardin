@@ -5,10 +5,10 @@ import { buildAgenda, agendaDigest, type AgendaItem } from '../src/core/today.ts
 import { evaluateBed } from '../src/core/water.ts';
 import { mmToIn } from '../src/core/util.ts';
 import { getForecast, getSeasonWeather } from './weather.ts';
-import { callService, getState, haMode, readNumber, setState } from './ha.ts';
+import { callService, haMode, readSensor, setState } from './ha.ts';
 import { irrigationState } from './irrigation.ts';
 import { sendPushover } from './pushover.ts';
-import { freshValues, sensorEntityIds, type EntityReading } from '../src/core/sensors.ts';
+import { checkReading, freshValues, sensorEntityIds, type EntityReading } from '../src/core/sensors.ts';
 import { applyMarks } from '../src/core/agendamarks.ts';
 import { appLink, notificationTarget, type LinkTarget } from '../src/core/links.ts';
 import { readJson, writeJson } from './store.ts';
@@ -37,6 +37,9 @@ export function notifyStatus() {
   return { ...st, sent: st.sent.slice(-10), mode: haMode() };
 }
 
+/** A bed's moisture value, or null when there is none to act on (no sensor, unavailable, stale). */
+const bedReading = async (entity: string | undefined) => checkReading(await readSensor(entity).catch(() => undefined), Date.now()).value;
+
 export async function computeAgenda(): Promise<{ items: AgendaItem[]; today: string; utcOffsetSeconds: number }> {
   const g = getGarden();
   const weather = await getForecast(g.site.lat, g.site.lon);
@@ -46,15 +49,13 @@ export async function computeAgenda(): Promise<{ items: AgendaItem[]; today: str
   } catch {
     season = undefined;
   }
+  // A sensor that stopped reporting must not raise (or hide) a watering item from its last value.
   const readings: Record<string, number | null> = {};
-  for (const b of g.beds) readings[b.id] = await readNumber(b.irrigation.moistureEntity).catch(() => null);
-  // A sensor that stopped reporting must not raise a "soil is dry" alert from its last value.
+  for (const b of g.beds) readings[b.id] = await bedReading(b.irrigation.moistureEntity);
   const raw: Record<string, EntityReading> = {};
   for (const id of sensorEntityIds(g.sensors)) {
-    const e = await getState(id).catch(() => null);
-    if (!e) continue;
-    const v = parseFloat(e.state);
-    raw[id] = { value: Number.isFinite(v) ? v : null, unit: e.attributes?.unit_of_measurement, reportedAt: e.last_reported ?? e.last_updated ?? e.last_changed, changedAt: e.last_changed };
+    const r = await readSensor(id).catch(() => undefined);
+    if (r) raw[id] = r;
   }
   const sensorValues = freshValues(raw, Date.now());
   const irr = irrigationState();
@@ -141,11 +142,11 @@ async function tick() {
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || 'bed';
 
-async function publish(g: Garden, items: AgendaItem[]) {
+export async function publish(g: Garden, items: AgendaItem[]) {
   const weather = await getForecast(g.site.lat, g.site.lon);
   const irr = irrigationState();
   for (const bed of g.beds) {
-    const reading = await readNumber(bed.irrigation.moistureEntity).catch(() => null);
+    const reading = await bedReading(bed.irrigation.moistureEntity);
     const ev = evaluateBed(bed, weather, irr.events, reading);
     const day = ev.sim.days.find((d) => d.date === weather.today) ?? ev.sim.days[ev.sim.days.length - 1];
     await setState(`sensor.jardin_${slug(bed.name)}_soil_water`, Math.round((day?.available ?? 0) * 100), {

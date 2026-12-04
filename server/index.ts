@@ -5,7 +5,7 @@ import { join, extname, normalize } from 'node:path';
 import type { Garden } from '../src/core/types.ts';
 import { migrateGarden, sampleGarden } from '../src/core/defaults.ts';
 import { DATA_DIR, readJson, writeJson, snapshotGarden, listBackups, readBackup } from './store.ts';
-import { loadHaConfig, saveHaConfig, haStatus, getStates, history, readNumber } from './ha.ts';
+import { loadHaConfig, saveHaConfig, haStatus, getStates, history, readSensor } from './ha.ts';
 import { getForecast, getArchive, getSeasonWeather } from './weather.ts';
 import { initAgenda, notifyStatus, sendDigestNow, computeAgenda } from './agenda.ts';
 import { initIrrigation, irrigationState, startRun, stopRun, logManual, evaluate } from './irrigation.ts';
@@ -174,7 +174,8 @@ route('GET', '/api/ha/entities', async () =>
     })),
 );
 route('GET', '/api/ha/history', async (_r, u) => history(u.searchParams.get('entity') ?? '', Math.min(24 * 30, num(u, 'hours'))));
-route('GET', '/api/ha/value', async (_r, u) => ({ value: await readNumber(u.searchParams.get('entity') ?? undefined) }));
+// The raw value with its timestamps: the page applies the same staleness rule as the server.
+route('GET', '/api/ha/value', async (_r, u) => (await readSensor(u.searchParams.get('entity') ?? undefined)) ?? { value: null });
 
 // Sky photos (360° panoramas, downscaled in the browser) live as JPEG files under DATA_DIR/photos.
 const PHOTO_ID = /^[a-z0-9_-]{4,64}$/i;

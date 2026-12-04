@@ -36,7 +36,7 @@ Out of season, Today still has something to show: a strip with days to the typic
 - Season timeline per planting (seedlings indoors → in the bed → harvest, with each crop's planting windows).
 - Generated task list, including bed prep between successions and side-dressing.
 - Weather-adjusted "growing now" progress, "plant now" suggestions, and expected harvest vs. logged harvest per crop.
-- **Seeds & plants**: how many seeds to sow or start (allowing for germination and seed age), what to buy as plants, sets or crowns, and by when — checked against your **seed box** (variety, year, how much is left). Copy it as a shopping list, or print the whole plan.
+- **Seeds & plants**: how many seeds to sow or start (allowing for germination and seed age), what to buy as plants, sets or crowns, and by when — checked against your **seed box** (variety, year, how much is left). Log a **germination test** on a packet (date, seeds tried, seeds sprouted): for 12 months its result replaces the age estimate (never counted below 10%), a good one clears the old-seed warning, and one under 50% puts the packet on the shopping list to replace. Copy it as a shopping list, or print the whole plan.
 
 **Health**
 - **Pests timed by degree-days** since January 1, from local observed and forecast weather. Examples: cabbage/onion/seedcorn maggot flights, Colorado potato beetle, European corn borer, squash vine borer, Japanese beetle. Each gives the projected date of the next stage and what to do (row covers *before* the flight, etc.).
@@ -63,7 +63,7 @@ Out of season, Today still has something to show: a strip with days to the typic
   - soil type and depth, mulch,
   - reduced evaporation in shade.
 - The most drought-sensitive crop growing sets the refill point (FAO depletion fractions: spinach 20%, lettuce 30%, tomato 40%, squash 50%).
-- **Home Assistant soil-moisture sensors**, calibrated dry/wet, override the modelled state.
+- **Home Assistant soil-moisture sensors**, calibrated dry/wet, override the modelled state. A bed sensor that hasn't reported for 6 hours is ignored (automatic watering, the digest, published sensors and the page all fall back to the model), and the Water page says so.
 - Recommendations in inches, gallons and valve minutes.
 - Water now / stop / log hand-watering. **Automatic** mode waters inside a time window, skips for forecast rain, caps the runtime, and always closes valves (also after restarts).
 

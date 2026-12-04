@@ -5,10 +5,15 @@
 //   curl -H 'Authorization: Bearer testtoken' localhost:8123/__log   # every request Jardin made
 //
 // Entities: sensor.bed_moisture (22.5 %) and switch.bed_valve. Point a bed's irrigation at them.
+// FAKE_HA_SENSOR_AGE_HOURS=30 makes the sensor look like it last reported that long ago (a dead probe).
 import { createServer } from 'node:http';
 
 const TOKEN = process.env.FAKE_HA_TOKEN ?? 'testtoken';
 const log: string[] = [];
+const SENSOR_AGE_HOURS = Number(process.env.FAKE_HA_SENSOR_AGE_HOURS ?? 0);
+/** Sensors say when they last reported, as HA does. */
+const stamped = <T extends { entity_id: string }>(s: T) =>
+  s.entity_id.startsWith('sensor.') ? { ...s, last_reported: new Date(Date.now() - SENSOR_AGE_HOURS * 3600000).toISOString() } : s;
 const states: Record<string, { entity_id: string; state: string; attributes: Record<string, unknown> }> = {
   'sensor.bed_moisture': { entity_id: 'sensor.bed_moisture', state: '22.5', attributes: { unit_of_measurement: '%', device_class: 'moisture', friendly_name: 'Bed moisture' } },
   'switch.bed_valve': { entity_id: 'switch.bed_valve', state: 'off', attributes: { friendly_name: 'Bed valve' } },
@@ -25,10 +30,10 @@ createServer(async (req, res) => {
   }
   log.push(`${new Date().toISOString()} ${req.method} ${req.url} ${body}`);
   if (req.url === '/api/config') return res.end(JSON.stringify({ version: 'fake-2026.11' }));
-  if (req.url === '/api/states') return res.end(JSON.stringify(Object.values(states)));
+  if (req.url === '/api/states') return res.end(JSON.stringify(Object.values(states).map(stamped)));
   const st = req.url?.match(/^\/api\/states\/(.+)$/);
   if (st && req.method === 'GET') {
-    if (states[st[1]]) return res.end(JSON.stringify(states[st[1]]));
+    if (states[st[1]]) return res.end(JSON.stringify(stamped(states[st[1]])));
     res.writeHead(404);
     return res.end('{}');
   }
