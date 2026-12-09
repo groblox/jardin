@@ -105,7 +105,7 @@ npm test             # core model tests (vitest)
 npm run typecheck
 ```
 
-Without Home Assistant configured, the server runs in **demo mode**. It simulates moisture sensors and valves (`sensor.demo_bed_N_soil_moisture`, `switch.demo_bed_N_valve`), so you can try everything.
+Without Home Assistant configured, the server runs in **demo mode**. It simulates eight numbered soil sensors (#1–#8; #1–#4 are `sensor.demo_bed_N_soil_moisture`, next to `switch.demo_bed_N_valve` valves), so you can try everything, including putting a sensor in a planting.
 
 **Your data** lives in `data/garden.json`. The server keeps automatic copies in `data/backups/` (before the first change each day and before big deletions, newest 20), which you can restore from Settings. If two devices edit at once, the second one to save is asked whether to load the other version or keep its own; nothing is overwritten silently. Run only **one** server per data folder.
 

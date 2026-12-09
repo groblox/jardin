@@ -5,10 +5,11 @@ import { buildAgenda, agendaDigest, type AgendaItem } from '../src/core/today.ts
 import { evaluateBed } from '../src/core/water.ts';
 import { mmToIn } from '../src/core/util.ts';
 import { getForecast, getSeasonWeather } from './weather.ts';
-import { callService, haMode, readSensor, setState } from './ha.ts';
+import { callService, entityLite, getStates, haMode, readSensor, setState } from './ha.ts';
 import { irrigationState } from './irrigation.ts';
 import { sendPushover } from './pushover.ts';
 import { checkReading, freshValues, sensorEntityIds, type EntityReading } from '../src/core/sensors.ts';
+import { discoverSoilProbes, plantingProbeIds, type SoilProbe } from '../src/core/soilprobes.ts';
 import { applyMarks } from '../src/core/agendamarks.ts';
 import { appLink, notificationTarget, type LinkTarget } from '../src/core/links.ts';
 import { readJson, writeJson } from './store.ts';
@@ -53,15 +54,19 @@ export async function computeAgenda(): Promise<{ items: AgendaItem[]; today: str
   const readings: Record<string, number | null> = {};
   for (const b of g.beds) readings[b.id] = await bedReading(b.irrigation.moistureEntity);
   const raw: Record<string, EntityReading> = {};
-  for (const id of sensorEntityIds(g.sensors)) {
+  // Probes sitting in plantings count too: their readings feed the planting alerts.
+  for (const id of new Set([...sensorEntityIds(g.sensors), ...plantingProbeIds(g)])) {
     const r = await readSensor(id).catch(() => undefined);
     if (r) raw[id] = r;
   }
   const sensorValues = freshValues(raw, Date.now());
+  // The probes' #numbers for the alerts (only looked up when a planting has a probe).
+  let soilProbes: SoilProbe[] | undefined;
+  if (plantingProbeIds(g).length) soilProbes = discoverSoilProbes((await getStates().catch(() => [])).map(entityLite));
   const irr = irrigationState();
   // What you marked done / snoozed / skipped on Today stays out of the digest and alerts too.
   const items = applyMarks(
-    buildAgenda({ garden: g, weather, season, events: irr.events, readings, activeRuns: irr.active.map((r) => r.bedId), sensorValues }),
+    buildAgenda({ garden: g, weather, season, events: irr.events, readings, activeRuns: irr.active.map((r) => r.bedId), sensorValues, soilProbes }),
     g.agendaMarks,
     weather.today,
   );

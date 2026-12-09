@@ -5,7 +5,7 @@ import { join, extname, normalize } from 'node:path';
 import type { Garden } from '../src/core/types.ts';
 import { migrateGarden, sampleGarden } from '../src/core/defaults.ts';
 import { DATA_DIR, readJson, writeJson, snapshotGarden, listBackups, readBackup } from './store.ts';
-import { loadHaConfig, saveHaConfig, haStatus, getStates, history, readSensor } from './ha.ts';
+import { loadHaConfig, saveHaConfig, haStatus, getStates, history, readSensor, entityLite } from './ha.ts';
 import { getForecast, getArchive, getSeasonWeather } from './weather.ts';
 import { initAgenda, notifyStatus, sendDigestNow, computeAgenda } from './agenda.ts';
 import { initIrrigation, irrigationState, startRun, stopRun, logManual, evaluate } from './irrigation.ts';
@@ -162,16 +162,7 @@ route('PUT', '/api/ha/config', async (req) => {
 route('GET', '/api/ha/entities', async () =>
   (await getStates())
     .filter((e) => /^(sensor|switch|valve|input_boolean|binary_sensor)\./.test(e.entity_id))
-    .map((e) => ({
-      id: e.entity_id,
-      name: e.attributes.friendly_name ?? e.entity_id,
-      state: e.state,
-      unit: e.attributes.unit_of_measurement,
-      deviceClass: e.attributes.device_class,
-      // When the device last reported, and when its state last changed: the page flags old or missing readings.
-      reportedAt: e.last_reported ?? e.last_updated ?? e.last_changed,
-      changedAt: e.last_changed,
-    })),
+    .map(entityLite),
 );
 route('GET', '/api/ha/history', async (_r, u) => history(u.searchParams.get('entity') ?? '', Math.min(24 * 30, num(u, 'hours'))));
 // The raw value with its timestamps: the page applies the same staleness rule as the server.

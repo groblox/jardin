@@ -15,6 +15,20 @@ export interface HaEntity {
   last_reported?: string;
 }
 
+/** An entity as the page sees it: name, state, unit and when it last reported. */
+export function entityLite(e: HaEntity) {
+  return {
+    id: e.entity_id,
+    name: e.attributes.friendly_name ?? e.entity_id,
+    state: e.state,
+    unit: e.attributes.unit_of_measurement as string | undefined,
+    deviceClass: e.attributes.device_class as string | undefined,
+    // When the device last reported, and when its state last changed: the page flags old or missing readings.
+    reportedAt: e.last_reported ?? e.last_updated ?? e.last_changed,
+    changedAt: e.last_changed,
+  };
+}
+
 export interface HaConfig {
   url?: string;
   token?: string;
@@ -81,19 +95,32 @@ function demoState(id: string) {
 function demoEntity(id: string): HaEntity {
   const s = demoState(id);
   const isSensor = id.startsWith('sensor.');
+  const n = demoProbeNumber(id);
+  const ago = (h: number) => new Date(Date.now() - h * 3600000).toISOString();
+  if (n === 7) // reported 8 hours ago and nothing since
+    return { entity_id: id, state: s.value.toFixed(1), attributes: { unit_of_measurement: '%', device_class: 'moisture', friendly_name: `Soil Sensor #${n}` }, last_changed: ago(8), last_reported: ago(8) };
+  if (n === 8) // offline
+    return { entity_id: id, state: 'unavailable', attributes: { device_class: 'moisture', friendly_name: `Soil Sensor #${n}` }, last_changed: ago(9), last_reported: ago(9) };
   return {
     entity_id: id,
     state: isSensor ? s.value.toFixed(1) : s.on ? 'on' : 'off',
     attributes: isSensor
-      ? { unit_of_measurement: '%', device_class: 'moisture', friendly_name: id.split('.')[1].replace(/_/g, ' ') }
+      ? { unit_of_measurement: '%', device_class: 'moisture', friendly_name: n ? `Soil Sensor #${n}` : id.split('.')[1].replace(/_/g, ' ') }
       : { friendly_name: id.split('.')[1].replace(/_/g, ' ') },
     last_changed: new Date(s.updated).toISOString(),
     last_reported: new Date(s.updated).toISOString(),
   };
 }
 
-const DEMO_IDS = [1, 2, 3, 4].flatMap((n) => [`sensor.demo_bed_${n}_soil_moisture`, `switch.demo_bed_${n}_valve`]);
-for (const id of DEMO_IDS.filter((i) => i.startsWith('sensor.'))) {
+// Eight numbered probes, like a garden with a handful of soil sensors: #1–#4 are the ones the demo beds
+// water by, #5–#8 are free to put in any planting. #7 has gone quiet and #8 is offline, to show how that looks.
+const DEMO_PROBE_IDS = [
+  ...[1, 2, 3, 4].map((n) => `sensor.demo_bed_${n}_soil_moisture`),
+  ...[5, 6, 7, 8].map((n) => `sensor.demo_soil_sensor_${n}_moisture`),
+];
+const demoProbeNumber = (id: string) => DEMO_PROBE_IDS.indexOf(id) + 1;
+const DEMO_IDS = [...DEMO_PROBE_IDS, ...[1, 2, 3, 4].map((n) => `switch.demo_bed_${n}_valve`)];
+for (const id of DEMO_PROBE_IDS) {
   // Seed a week of declining history with a watering bump.
   const now = Date.now();
   const pts: { t: number; v: number }[] = [];

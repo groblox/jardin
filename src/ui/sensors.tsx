@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import type { LinkedSensor } from '../core/types.ts';
 import { agoWords, freshValues, groupSensorEntities, sensorEntityIds, sensorProblem, type EntityReading, type SensorProblem } from '../core/sensors.ts';
+import { discoverSoilProbes, plantingProbeIds, probeDryBelow, probeHolders, type SoilProbe } from '../core/soilprobes.ts';
 import { useGarden } from './store.tsx';
 import { api, type HaEntityLite } from './api.ts';
 import { NumberInput, Status } from './components/Field.tsx';
@@ -11,9 +12,11 @@ import { sensorsCardStatus } from './settingsStatus.ts';
 export type SensorReading = EntityReading;
 
 /** Current values of every entity the garden's linked sensors use; refreshed every 5 minutes. */
-export function useSensorValues(): { values: Record<string, SensorReading>; error: string | null; loaded: boolean } {
+export function useSensorValues(): { values: Record<string, SensorReading>; probes: SoilProbe[]; error: string | null; loaded: boolean } {
   const { garden, server } = useGarden();
-  const ids = sensorEntityIds(garden.sensors).join(',');
+  // Linked sensors, plus the probes sitting in plantings (their readings feed the planting alerts).
+  const ids = [...new Set([...sensorEntityIds(garden.sensors), ...plantingProbeIds(garden)])].join(',');
+  const [probes, setProbes] = useState<SoilProbe[]>([]);
   const [values, setValues] = useState<Record<string, SensorReading>>({});
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -29,6 +32,7 @@ export function useSensorValues(): { values: Record<string, SensorReading>; erro
           for (const e of es)
             if (want.has(e.id)) v[e.id] = { value: Number.isFinite(parseFloat(e.state)) ? parseFloat(e.state) : null, unit: e.unit, reportedAt: e.reportedAt, changedAt: e.changedAt };
           setValues(v);
+          setProbes(discoverSoilProbes(es));
           setError(null);
           setLoaded(true);
         },
@@ -45,7 +49,7 @@ export function useSensorValues(): { values: Record<string, SensorReading>; erro
       clearInterval(t);
     };
   }, [server, ids]);
-  return { values, error, loaded };
+  return { values, probes, error, loaded };
 }
 
 /** The numbers to act on (alerts, the agenda): a reading that has gone stale counts as none. */
@@ -192,6 +196,112 @@ export function SensorsSection() {
         </details>
       )}
       {all && !sensors.length && !candidates.length && <p className="muted small">No temperature, humidity or soil-moisture sensors found in Home Assistant.</p>}
+    </StatusCard>
+  );
+}
+
+// ---------- soil probes (#1, #2, …) ----------
+
+/** Every soil probe in Home Assistant, numbered; refreshed every minute while the page that asks is open. */
+export function useSoilProbes(): { probes: SoilProbe[]; error: string | null; loaded: boolean } {
+  const { server } = useGarden();
+  const [probes, setProbes] = useState<SoilProbe[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    if (!server) return;
+    let alive = true;
+    const load = () =>
+      api.entities().then(
+        (es) => {
+          if (!alive) return;
+          setProbes(discoverSoilProbes(es));
+          setError(null);
+          setLoaded(true);
+        },
+        (e) => {
+          if (!alive) return;
+          setError(e.message);
+          setLoaded(true);
+        },
+      );
+    load();
+    const t = setInterval(load, 60000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [server]);
+  return { probes, error, loaded };
+}
+
+/** How a probe reads right now: a live percentage (dry or not), gone quiet, offline, or not in Home Assistant. */
+export interface ProbeState {
+  kind: 'ok' | 'dry' | 'stale' | 'offline' | 'missing';
+  /** "42%" for a live reading. */
+  pct?: string;
+  /** "last reading 9 hours ago" / "offline since 2:10 pm" / "not found in Home Assistant" */
+  note?: string;
+  /** Shown beside the #number: "42%", "old", "offline". */
+  short: string;
+}
+
+export function probeState(garden: Parameters<typeof probeDryBelow>[0], entityId: string, probe: SoilProbe | undefined, now = Date.now()): ProbeState {
+  if (!probe) return { kind: 'missing', short: '?', note: 'not found in Home Assistant' };
+  const p = sensorProblem(probe.reading, now);
+  if (p?.kind === 'unavailable') return { kind: 'offline', short: 'offline', note: p.since ? `offline since ${whenText(p.since, now)}` : 'offline' };
+  if (p?.kind === 'stale') return { kind: 'stale', short: 'old', note: `last reading ${agoWords(p.hours)} ago (${whenText(p.since, now)})` };
+  const v = probe.reading.value!;
+  const pct = `${Math.round(v)}%`;
+  return { kind: v < probeDryBelow(garden, entityId) ? 'dry' : 'ok', pct, short: pct, note: v < probeDryBelow(garden, entityId) ? `dry, below ${probeDryBelow(garden, entityId)}%` : undefined };
+}
+
+/** Settings: the numbered probes and which planting each one is in. */
+export function SoilProbesSection() {
+  const { garden, server, openBedsAtPlanting } = useGarden();
+  const { probes, error, loaded } = useSoilProbes();
+  if (!server) return null;
+  const holders = probeHolders(garden);
+  const now = Date.now();
+  const used = probes.filter((p) => holders.has(p.id)).length;
+  const missing = [...holders.keys()].filter((id) => loaded && !error && !probes.some((p) => p.id === id));
+  const status = error
+    ? { text: 'can’t read Home Assistant', attention: true, tone: 'critical' as const }
+    : !loaded
+      ? { text: 'checking…', attention: null, tone: 'info' as const }
+      : probes.length
+        ? { text: `${probes.length} found · ${used} in plantings`, attention: false, tone: 'good' as const }
+        : { text: 'none found', attention: true, tone: 'info' as const };
+  return (
+    <StatusCard id="set-soil-probes" title="Soil sensors" status={status}>
+      <p className="muted small">Every soil-moisture sensor Home Assistant has, numbered. Put one in a planting from the Beds page (open a square → Soil sensor).</p>
+      {error && <Status tone="warning">{error}</Status>}
+      {probes.length > 0 && (
+        <ul className="linked-list probe-list" aria-label="Soil sensors">
+          {probes.map((p) => {
+            const h = holders.get(p.id);
+            const st = probeState(garden, p.id, p, now);
+            return (
+              <li key={p.id} data-probe={p.label}>
+                <b className="probe-num tabular">{p.label}</b>
+                <span className="grow">{p.name}<span className="muted small block">{p.id}</span></span>
+                <span className={`probe-val tabular ${st.kind}`}>{st.kind === 'ok' || st.kind === 'dry' ? st.pct : st.short}{st.kind !== 'ok' && st.note ? <span className="muted small block">{st.note}</span> : null}</span>
+                <span className="probe-where small">
+                  {h ? (
+                    <>→ <button className="link small" onClick={() => openBedsAtPlanting(h.bedId, h.plantingId, garden.beds.find((b) => b.id === h.bedId)?.plantings.find((x) => x.id === h.plantingId)?.season ?? new Date().getFullYear())}>{h.text}</button>{h.live ? '' : <span className="muted"> ({h.pulled ? 'pulled' : 'not planted yet'})</span>}</>
+                  ) : (
+                    <span className="muted">→ Unassigned</span>
+                  )}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {missing.length > 0 && (
+        <Status tone="warning">{missing.length === 1 ? 'A planting uses' : `${missing.length} plantings use`} a sensor Home Assistant no longer lists: {missing.map((id) => `${id} (${holders.get(id)!.text})`).join(', ')}</Status>
+      )}
+      {loaded && !error && !probes.length && <p className="muted small">No soil-moisture sensors found in Home Assistant.</p>}
     </StatusCard>
   );
 }

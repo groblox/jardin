@@ -14,6 +14,9 @@ import { newBed } from '../../core/defaults.ts';
 import { addDays, isoDate, uid, fmtDate, parseIso } from '../../core/util.ts';
 import { cleanPlantingNote, PLANTING_NOTE_MAX } from '../../core/plantingnote.ts';
 import { useElementWidth } from '../hooks.ts';
+import { useSoilProbes } from '../sensors.tsx';
+import type { SoilProbe } from '../../core/soilprobes.ts';
+import { ProbeBadge, SoilSensorField } from './SoilProbe.tsx';
 import { Field, NumberInput, Status } from '../components/Field.tsx';
 import { Click, click, isNarrow, isTouch } from '../touch.ts';
 import { EmptyState, HelpTip, PageHeader, SeasonPicker } from '../components/Page.tsx';
@@ -64,6 +67,8 @@ export function BedsView() {
   const { garden, update, selectedBedId, setSelectedBedId, sun, openSiteStep, undo, removeWithUndo, toast: globalToast, urlSeason, pendingBrush, setPendingBrush, pendingPlanting, setPendingPlanting, todayDate: today } = useGarden();
   const site = garden.site;
   const bed = garden.beds.find((b) => b.id === selectedBedId) ?? garden.beds[0];
+  // Numbered soil probes (#1, #2, …) from Home Assistant: the badges on squares and the Soil sensor picker.
+  const { probes } = useSoilProbes();
   // Open each bed on the season that's in its ground now (fall crops in November), else the one being
   // planned — which is next year's as soon as that has a plan and this year's is empty.
   const seasonForBed = (b?: Bed) => {
@@ -786,6 +791,7 @@ export function BedsView() {
                         {st && st.stage !== 'planned' && <span className="sq-stage" style={{ width: `${Math.min(100, st.frac * 100)}%` }} />}
                       </>
                     )}
+                    {pl && isAnchor && pl.soilSensorEntity && <ProbeBadge garden={garden} entity={pl.soilSensorEntity} probes={probes} />}
                     {plant && !isAnchor && <PlantIcon className="sq-icon faint" id={plant.id} />}
                     {!plant && nxt && (
                       <span className="sq-next">
@@ -844,7 +850,7 @@ export function BedsView() {
 
         <aside className={`side-col ${sel ? 'sheet' : ''}`}>
           {sel ? (
-            <SquarePanel bed={bed} col={sel.col} row={sel.row} selectedId={sel.plantingId} season={season}
+            <SquarePanel bed={bed} col={sel.col} row={sel.row} selectedId={sel.plantingId} season={season} probes={probes}
               onSelect={(id) => setSel({ ...sel, plantingId: id })}
               onClose={() => { setSel(null); setMoving(null); }}
               updateBed={updateBed}
@@ -1203,8 +1209,8 @@ function BedSeasonStrip({ bed, season, view, rangeStart, rangeEnd, onSelect }: {
   );
 }
 
-function SquarePanel({ bed, col, row, selectedId, season, onSelect, onClose, updateBed, onPlanned, moving, onMove }: {
-  bed: Bed; col: number; row: number; selectedId?: string; season: number;
+function SquarePanel({ bed, col, row, selectedId, season, probes, onSelect, onClose, updateBed, onPlanned, moving, onMove }: {
+  bed: Bed; col: number; row: number; selectedId?: string; season: number; probes: SoilProbe[];
   onSelect: (id: string) => void; onClose: () => void; updateBed: (fn: (b: Bed) => Bed) => void; onPlanned: (t: string, tone?: 'good' | 'warning') => void;
   moving: string | null; onMove: (id: string) => void;
 }) {
@@ -1239,7 +1245,7 @@ function SquarePanel({ bed, col, row, selectedId, season, onSelect, onClose, upd
           ))}
         </ul>
       </section>
-      {pl && <PlantingPanel key={pl.id} bed={bed} pl={pl} updateBed={updateBed} onPlanned={onPlanned} moving={moving === pl.id} onMove={() => onMove(pl.id)} />}
+      {pl && <PlantingPanel key={pl.id} bed={bed} pl={pl} probes={probes} updateBed={updateBed} onPlanned={onPlanned} moving={moving === pl.id} onMove={() => onMove(pl.id)} />}
       {last && suggestions.length > 0 && (
         <section className="card">
           <h4>Plant after {PLANT_BY_ID[last.plantId].name} ({fmtDate(plantingInterval(last, site).end)})</h4>
@@ -1318,8 +1324,8 @@ function PlantingNote({ value, onSave }: { value?: string; onSave: (note: string
   );
 }
 
-function PlantingPanel({ bed, pl, updateBed, onPlanned, moving, onMove }: { bed: Bed; pl: BedPlanting; updateBed: (fn: (b: Bed) => Bed) => void; onPlanned: (t: string, tone?: 'good' | 'warning') => void; moving: boolean; onMove: () => void }) {
-  const { garden, update, removeWithUndo, todayIso, todayDate } = useGarden();
+function PlantingPanel({ bed, pl, probes, updateBed, onPlanned, moving, onMove }: { bed: Bed; pl: BedPlanting; probes: SoilProbe[]; updateBed: (fn: (b: Bed) => Bed) => void; onPlanned: (t: string, tone?: 'good' | 'warning') => void; moving: boolean; onMove: () => void }) {
+  const { garden, update, removeWithUndo, todayIso, todayDate, server } = useGarden();
   const site = garden.site;
   const plant = PLANT_BY_ID[pl.plantId];
   const iv = plantingInterval(pl, site);
@@ -1418,6 +1424,7 @@ function PlantingPanel({ bed, pl, updateBed, onPlanned, moving, onMove }: { bed:
           {harvested.length > 0 && <p className="small muted">{harvested.length} harvest{harvested.length > 1 ? 's' : ''} logged: {harvested.map((e) => `${e.qty} ${e.unit}`).join(', ')}</p>}
         </>
       )}
+      {(server || pl.soilSensorEntity) && <SoilSensorField bed={bed} pl={pl} probes={probes} onPlanned={onPlanned} />}
       {/* Reference facts: worth a look while planning, not every time a square is opened. Clashes and sun
           shortfalls already show in Checks, so nothing that needs action hides in here. */}
       <details className="sub-details">

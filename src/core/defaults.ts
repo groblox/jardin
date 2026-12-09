@@ -1,4 +1,4 @@
-import type { Bed, BedIrrigation, Garden, NotifySettings, Site } from './types.ts';
+import type { Bed, BedIrrigation, BedPlanting, Garden, NotifySettings, Site } from './types.ts';
 import { uid, parseIso, isoDate, addDays } from './util.ts';
 import { mapToLatLon } from './geo.ts';
 import { distanceKm } from './weather.ts';
@@ -79,6 +79,15 @@ export function withFrostDates(g: Garden, patch: Partial<Pick<Site, 'lastFrost' 
   return { garden: { ...g, site, beds }, moved };
 }
 
+/** A planting's soil probe id, trimmed; dropped when empty or not a string. The same object back when it is already clean. */
+function cleanProbe(pl: BedPlanting): BedPlanting {
+  if (!('soilSensorEntity' in pl)) return pl;
+  const v = typeof pl.soilSensorEntity === 'string' ? pl.soilSensorEntity.trim() : '';
+  if (v && v === pl.soilSensorEntity) return pl;
+  const { soilSensorEntity: _drop, ...rest } = pl;
+  return v ? { ...rest, soilSensorEntity: v } : rest;
+}
+
 /** Bring older saved gardens up to the current shape. */
 export function migrateGarden(g: Garden, today = new Date()): Garden {
   const plan = planningYear(g.site, today);
@@ -94,10 +103,15 @@ export function migrateGarden(g: Garden, today = new Date()): Garden {
       soilTests: b.soilTests ?? [],
       plantings: b.plantings.map((pl) => {
         // The note is user text that arrives from any client: keep it clean, and drop it when empty.
-        const { note, ...rest } = pl;
-        const clean = cleanPlantingNote(note);
-        const planting = clean ? { ...rest, note: clean } : rest;
-        return typeof pl.season === 'number' ? planting : { ...planting, season: pl.plantedOn ? seasonOfDate(g.site, parseIso(pl.plantedOn)) : plan };
+        // A planting that needs no change comes back as the very same object.
+        let planting = pl;
+        if ('note' in pl) {
+          const { note, ...rest } = pl;
+          const clean = cleanPlantingNote(note);
+          if (clean !== note || note === undefined) planting = clean ? { ...rest, note: clean } : rest;
+        }
+        if (typeof pl.season !== 'number') planting = { ...planting, season: pl.plantedOn ? seasonOfDate(g.site, parseIso(pl.plantedOn)) : plan };
+        return cleanProbe(planting);
       }),
     })),
   };

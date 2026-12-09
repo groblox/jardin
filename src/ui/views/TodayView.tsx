@@ -64,8 +64,8 @@ export function TodayView() {
 
   const items = useMemo(() => {
     if (!weather) return [];
-    return buildAgenda({ garden, weather, season: seasonWeather ?? undefined, events: irrigation?.events ?? [], readings, activeRuns: irrigation?.active.map((r) => r.bedId), sensorValues: plainValues(sensors.values) });
-  }, [garden, weather, seasonWeather, irrigation, readings, sensors.values]);
+    return buildAgenda({ garden, weather, season: seasonWeather ?? undefined, events: irrigation?.events ?? [], readings, activeRuns: irrigation?.active.map((r) => r.bedId), sensorValues: plainValues(sensors.values), soilProbes: sensors.probes });
+  }, [garden, weather, seasonWeather, irrigation, readings, sensors.values, sensors.probes]);
   const upcoming = useMemo(() => (weather ? upcomingTasks(garden, weather.today) : []), [garden, weather]);
   const nextSteps = useMemo(() => (weather ? nextInPlan(garden, weather.today) : []), [garden, weather]);
 
