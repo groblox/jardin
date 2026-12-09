@@ -136,6 +136,8 @@ export interface BedPlanting {
   count?: number;
   /** HA soil-moisture probe (e.g. sensor.soil_sensor_2) sitting in this planting. One probe is on one planting at a time; not carried to future plantings. */
   soilSensorEntity?: string;
+  /** A short note of the gardener's own (at most 500 characters; see `cleanPlantingNote`). Absent = none. */
+  note?: string;
 }
 
 export type NutrientLevel = 'low' | 'medium' | 'high' | 'very-high';

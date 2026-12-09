@@ -1478,3 +1478,14 @@ button.help-tip-btn:hover, button.help-tip-btn.active {
   .topbar button.icon-btn { width: 34px; }
   .undo button { min-width: 0; }
 }
+
+/* Planting notes: a marker on the square, a one-line preview in the square's history, a small box in the panel. */
+.sq-note { position: absolute; left: 3px; top: 50%; margin-top: -3.5px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.85); pointer-events: none; }
+@container (max-width: 40px) { .sq-note { left: 2px; margin-top: -3px; width: 6px; height: 6px; } }
+.history-item .grow { min-width: 0; }
+.note-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.planting-note { display: flex; flex-direction: column; gap: 3px; margin-top: 8px; min-width: 0; }
+.planting-note textarea { width: 100%; box-sizing: border-box; min-height: 56px; max-height: 160px; resize: vertical; font: inherit; line-height: 1.35; background: var(--surface-1); color: inherit; border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; }
+.planting-note textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.planting-note .field-hint { align-self: flex-end; }
+button.note-add { align-self: flex-start; margin-top: 4px; }
