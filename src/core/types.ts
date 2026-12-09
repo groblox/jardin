@@ -134,6 +134,8 @@ export interface BedPlanting {
   sownIndoorsOn?: string;
   /** Overrides the plant's default plants-per-square. */
   count?: number;
+  /** A short note of the gardener's own (at most 500 characters; see `cleanPlantingNote`). Absent = none. */
+  note?: string;
 }
 
 export type NutrientLevel = 'low' | 'medium' | 'high' | 'very-high';

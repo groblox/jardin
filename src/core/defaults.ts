@@ -5,6 +5,7 @@ import { distanceKm } from './weather.ts';
 import { planningYear, seasonFor } from './schedule.ts';
 import { plantingInterval, scheduleSlot, seasonOfDate } from './succession.ts';
 import { getPlant } from './plants.ts';
+import { cleanPlantingNote } from './plantingnote.ts';
 
 export const defaultIrrigation = (): BedIrrigation => ({
   sensorDry: 15,
@@ -91,9 +92,13 @@ export function migrateGarden(g: Garden, today = new Date()): Garden {
     beds: g.beds.map((b) => ({
       ...b,
       soilTests: b.soilTests ?? [],
-      plantings: b.plantings.map((pl) =>
-        typeof pl.season === 'number' ? pl : { ...pl, season: pl.plantedOn ? seasonOfDate(g.site, parseIso(pl.plantedOn)) : plan },
-      ),
+      plantings: b.plantings.map((pl) => {
+        // The note is user text that arrives from any client: keep it clean, and drop it when empty.
+        const { note, ...rest } = pl;
+        const clean = cleanPlantingNote(note);
+        const planting = clean ? { ...rest, note: clean } : rest;
+        return typeof pl.season === 'number' ? planting : { ...planting, season: pl.plantedOn ? seasonOfDate(g.site, parseIso(pl.plantedOn)) : plan };
+      }),
     })),
   };
 }

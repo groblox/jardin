@@ -12,6 +12,7 @@ import { bedToMap } from '../../core/bedgeo.ts';
 import { SOILS, stageAt } from '../../core/water.ts';
 import { newBed } from '../../core/defaults.ts';
 import { addDays, isoDate, uid, fmtDate, parseIso } from '../../core/util.ts';
+import { cleanPlantingNote, PLANTING_NOTE_MAX } from '../../core/plantingnote.ts';
 import { useElementWidth } from '../hooks.ts';
 import { Field, NumberInput, Status } from '../components/Field.tsx';
 import { Click, click, isNarrow, isTouch } from '../touch.ts';
@@ -776,7 +777,7 @@ export function BedsView() {
                       const b = e.currentTarget.getBoundingClientRect();
                       clickCell(c + part(e.clientX, b.left, b.width, cw), r + part(e.clientY, b.top, b.height, rh));
                     }}
-                    title={`${sqName(c, r)}: ${plant ? plant.name + (pl!.plantedOn ? ' (planted ' + fmtDate(pl!.plantedOn) + ')' : ' (planned)') : nxt ? 'Next: ' + (PLANT_BY_ID[nxt.p.plantId]?.name ?? nxt.p.plantId) + ' ' + fmtDate(nxt.iv.start) : 'Empty'}${sunH != null ? ' · ' + sunH.toFixed(1) + ' h sun' : ''}${seqText ? `\nThis season: ${seqText}` : ''}`}
+                    title={`${sqName(c, r)}: ${plant ? plant.name + (pl!.plantedOn ? ' (planted ' + fmtDate(pl!.plantedOn) + ')' : ' (planned)') : nxt ? 'Next: ' + (PLANT_BY_ID[nxt.p.plantId]?.name ?? nxt.p.plantId) + ' ' + fmtDate(nxt.iv.start) : 'Empty'}${sunH != null ? ' · ' + sunH.toFixed(1) + ' h sun' : ''}${seqText ? `\nThis season: ${seqText}` : ''}${pl?.note ? `\nNote: ${pl.note.length > 140 ? pl.note.slice(0, 139) + '…' : pl.note}` : ''}`}
                   >
                     {plant && isAnchor && (
                       <>
@@ -803,6 +804,7 @@ export function BedsView() {
                         }}>{n}</span>
                     )}
                     {warn && isAnchor && <span className="sq-warn" aria-label="Has warnings">!</span>}
+                    {(pl ? isAnchor && pl.note : nxt?.p.note) && <span className="sq-note" role="img" aria-label="Has a note" />}
                     {!plant && !nxt && shadeOn && deficit >= 1 && <span className="sq-sun tabular">{sunH!.toFixed(0)}h</span>}
                   </button>
                 );
@@ -1230,6 +1232,7 @@ function SquarePanel({ bed, col, row, selectedId, season, onSelect, onClose, upd
                 <span className="grow">
                   {plant.name} <span className="muted small">{p.season}</span>
                   <span className="muted small block">{fmtDate(iv.start)} – {plant.perennial && !p.removedOn ? 'perennial' : fmtDate(iv.end)}{!p.plantedOn ? ' · planned' : p.removedOn ? ' · done' : ' · growing'}</span>
+                  {p.note && <span className="muted small block note-line">{p.note}</span>}
                 </span>
               </button>
             </li>
@@ -1260,6 +1263,58 @@ function SquarePanel({ bed, col, row, selectedId, season, onSelect, onClose, upd
         </section>
       )}
     </>
+  );
+}
+
+/** The planting with its note set, or with the field removed when the note is cleared. */
+const withNote = (p: BedPlanting, note: string | undefined): BedPlanting => {
+  const { note: _old, ...rest } = p;
+  return note ? { ...rest, note } : rest;
+};
+
+/** A small note on a planting. Hidden behind "Add a note" until there is one; saved when the box loses focus. */
+function PlantingNote({ value, onSave }: { value?: string; onSave: (note: string | undefined) => void }) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(value ?? '');
+  const focused = useRef(false);
+  const cancelled = useRef(false);
+  useEffect(() => {
+    if (!focused.current) setDraft(value ?? '');
+  }, [value]);
+  const save = () => {
+    focused.current = false;
+    if (cancelled.current) {
+      cancelled.current = false;
+      setDraft(value ?? '');
+      if (!value) setOpen(false);
+      return;
+    }
+    const clean = cleanPlantingNote(draft);
+    setDraft(clean ?? '');
+    if (clean !== value) onSave(clean);
+    if (!clean) setOpen(false);
+  };
+  if (!open && !value && !draft) return <button className="link small note-add" onClick={() => setOpen(true)}>+ Add a note</button>;
+  return (
+    <div className="planting-note">
+      <div className="row between">
+        <label className="field-label" htmlFor="planting-note">Note</label>
+        {(value || draft) && <button className="link small" onClick={() => { setDraft(''); onSave(undefined); setOpen(false); }}>Clear</button>}
+      </div>
+      <textarea
+        id="planting-note"
+        rows={2}
+        maxLength={PLANTING_NOTE_MAX}
+        value={draft}
+        autoFocus={open && !value}
+        placeholder="e.g. Mom's seeds, slugs love this corner"
+        onFocus={() => { focused.current = true; }}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={save}
+        onKeyDown={(e) => { if (e.key === 'Escape') { cancelled.current = true; e.currentTarget.blur(); } }}
+      />
+      {draft.length > PLANTING_NOTE_MAX - 100 && <span className="field-hint tabular">{draft.length} / {PLANTING_NOTE_MAX}</span>}
+    </div>
   );
 }
 
@@ -1343,6 +1398,7 @@ function PlantingPanel({ bed, pl, updateBed, onPlanned, moving, onMove }: { bed:
           }}>+ Succession <span className="muted small">every {plant.successionDays ?? 14} d</span></button>
         )}
       </div>
+      <PlantingNote value={pl.note} onSave={(note) => change((p) => (p.note === note ? p : withNote(p, note)))} />
       {pl.plantedOn && !pl.removedOn && (
         <>
           <p className="small">Stage: <b>{st.stage}</b> · expected harvest from {fmtDate(addDays(parseIso(pl.plantedOn), Math.round(plant.daysToMaturity * (pl.method === 'transplant' ? 0.88 : 1))))}</p>
