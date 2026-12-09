@@ -30,6 +30,7 @@ Out of season, Today still has something to show: a strip with days to the typic
 - Companion conflicts only between crops growing at the same time. Squares too shady for the crop (from the sun model). Tall crops shading shorter sun-lovers.
 - **Soil**: record soil tests (pH, organic matter, N-P-K). Get pH fit for the planned crops, exact lime/sulfur pounds for the bed by soil type (split into safe doses), nutrient advice, compost quantities, and the Mel's-mix volumes to fill a new raised bed.
 - **How to plant each square**: the square-foot layout ("9 per square in a 3 × 3 grid, 4" apart") and each crop's sowing depth, on the planting and on its sow / plant-out task.
+- **A note on any planting** (up to 500 characters): "Mom's seeds", "slugs love this corner". It sits behind *+ Add a note* in the planting's panel; a small dot on the square shows that it has one.
 - Planted/pulled dates, harvest logging and expected yield per bed.
 
 **Plan**
