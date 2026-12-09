@@ -11,6 +11,7 @@ import { diseaseRisks, pestRisks, type RiskItem, type SeasonDays } from './healt
 import { soilAdvice } from './soil.ts';
 import { addDays, cToF, fmtDate, isoDate, mmToIn, parseIso } from './util.ts';
 import { drySensors } from './sensors.ts';
+import { plantingProbeAlerts, type SoilProbe } from './soilprobes.ts';
 import { cellsFor, germText, hardenOffText, plantOutCheck, SOW_INDOORS_HOW, startsIndoors, weeksOld } from './seedstart.ts';
 import { plantCount } from './bed.ts';
 import { plantingInterval } from './succession.ts';
@@ -48,6 +49,8 @@ export interface AgendaInput {
   activeRuns?: string[];
   /** Latest values of linked HA sensors, by entity id. */
   sensorValues?: Record<string, number | null | undefined>;
+  /** Discovered soil probes, for their #numbers in the alerts. */
+  soilProbes?: SoilProbe[];
 }
 
 /**
@@ -78,10 +81,21 @@ export function agendaRiskItems(garden: Garden, weather: WeatherBundle, season?:
   return out;
 }
 
-export function buildAgenda({ garden, weather, season, events, readings, activeRuns = [], sensorValues = {} }: AgendaInput): AgendaItem[] {
+export function buildAgenda({ garden, weather, season, events, readings, activeRuns = [], sensorValues = {}, soilProbes }: AgendaInput): AgendaItem[] {
   const items: AgendaItem[] = [];
-  for (const a of drySensors(garden.sensors, sensorValues))
+  // A probe sitting in a planting names the crop. It is also the more specific alert, so it stands in for a linked sensor's on the same probe.
+  const probeAlerts = plantingProbeAlerts(garden, sensorValues, soilProbes, weather.today);
+  const covered = new Set(probeAlerts.map((a) => a.entityId));
+  for (const a of probeAlerts)
+    items.push({
+      id: `dry-planting-${a.plantingId}`, priority: 1, category: 'water', icon: '🪴', plantId: a.plantId, bedId: a.bedId, plantingIds: [a.plantingId],
+      title: `Water ${a.plantName} (${a.bedName} · Sensor ${a.label} — ${Math.round(a.value)}%)`,
+      detail: `Sensor ${a.label} reads ${Math.round(a.value)}%, below the ${a.dryBelow}% dry level.`,
+    });
+  for (const a of drySensors(garden.sensors, sensorValues)) {
+    if (garden.sensors?.some((s) => s.id === a.sensorId && s.moisture && covered.has(s.moisture))) continue;
     items.push({ id: `dry-${a.sensorId}`, priority: 1, category: 'water', icon: '🪴', title: `${a.name}: soil is dry (${Math.round(a.value)}%)`, detail: `Below your ${a.dryBelow}% alert level, so it's time to water.` });
+  }
   const todayIso = weather.today;
   const today = parseIso(todayIso);
   const cur = seasonOfDate(garden.site, today);

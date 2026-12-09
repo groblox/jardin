@@ -134,6 +134,8 @@ export interface BedPlanting {
   sownIndoorsOn?: string;
   /** Overrides the plant's default plants-per-square. */
   count?: number;
+  /** HA soil-moisture probe (e.g. sensor.soil_sensor_2) sitting in this planting. One probe is on one planting at a time; not carried to future plantings. */
+  soilSensorEntity?: string;
 }
 
 export type NutrientLevel = 'low' | 'medium' | 'high' | 'very-high';

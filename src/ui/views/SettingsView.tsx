@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Garden, Site } from '../../core/types.ts';
 import { useGarden } from '../store.tsx';
 import { api, type BackupInfo, type ClaudeStatusInfo, type HaStatus, type PushoverStatus } from '../api.ts';
-import { SensorsSection } from '../sensors.tsx';
+import { SensorsSection, SoilProbesSection } from '../sensors.tsx';
 import { frostDatesStale } from '../../core/weather.ts';
 import { useFrostEstimate } from '../frost.ts';
 import { PageHeader } from '../components/Page.tsx';
@@ -22,6 +22,7 @@ const SECTIONS: { id: string; label: string; server?: boolean }[] = [
   { id: 'set-display', label: 'Appearance' },
   { id: 'set-ha', label: 'Home Assistant' },
   { id: 'set-sensors', label: 'Sensors', server: true },
+  { id: 'set-soil-probes', label: 'Soil sensors', server: true },
   { id: 'set-notify', label: 'Notifications', server: true },
   { id: 'set-claude', label: 'Claude' },
   { id: 'set-data', label: 'Backups & data' },
@@ -48,6 +49,7 @@ export function SettingsView() {
       <DisplaySection />
       <HaSection />
       <SensorsSection />
+      <SoilProbesSection />
       <NotifySection />
       <ClaudeSection />
       <DataSection />
@@ -239,7 +241,7 @@ function HaSection() {
     <StatusCard id="set-ha" title="Home Assistant" status={card}>
       {status && (
         <p>
-          {status.mode === 'demo' && <Status tone="info">Demo mode — simulated sensors (sensor.demo_bed_N_soil_moisture) and valves (switch.demo_bed_N_valve)</Status>}
+          {status.mode === 'demo' && <Status tone="info">Demo mode — eight simulated soil sensors (#1–#8) and valves (switch.demo_bed_N_valve)</Status>}
           {status.mode === 'addon' && <Status tone={status.ok ? 'good' : 'critical'}>Running as an add-on {status.ok ? `· HA ${status.version}` : `· ${status.error}`}</Status>}
           {status.mode === 'manual' && <Status tone={status.ok ? 'good' : 'critical'}>{status.ok ? `Connected to ${status.url} · HA ${status.version}` : status.error}</Status>}
         </p>

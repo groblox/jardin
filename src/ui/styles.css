@@ -369,6 +369,13 @@ details.card[open] > summary { margin-bottom: 8px; }
 .sq-count { position: absolute; right: 3px; bottom: 2px; font-size: 10px; font-weight: 700; color: #1b1f1a; background: rgba(255, 255, 255, 0.75); border-radius: 3px; padding: 0 2px; }
 .sq-stage { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--good); }
 .sq-planned { position: absolute; left: 2px; top: 1px; font-size: 9px; color: #1b1f1a; background: rgba(255, 255, 255, 0.7); border-radius: 3px; padding: 0 2px; }
+/* A soil probe on the planting: "#2" with a symbol when it is dry / quiet / offline; the reading too once the square is wide enough. */
+.sq-probe { position: absolute; left: 2px; top: 2px; display: inline-flex; align-items: center; max-width: calc(100% - 20px); height: 14px; padding: 0 3px; border-radius: 7px; font-size: 9px; font-weight: 700; line-height: 1; white-space: nowrap; overflow: hidden; color: #1b1f1a; background: rgba(255, 255, 255, 0.85); box-shadow: 0 0 0 1px rgba(27, 31, 26, 0.18); }
+.sq-probe.dry { background: #f3c4b8; box-shadow: 0 0 0 1.5px #b3402a; color: #5a1608; }
+.sq-probe.stale, .sq-probe.offline, .sq-probe.missing { background: rgba(255, 255, 255, 0.55); outline: 1px dashed rgba(27, 31, 26, 0.5); outline-offset: -1px; font-style: italic; }
+.sq-probe-v { display: none; margin-left: 3px; }
+@container (min-width: 60px) { .sq-probe-v { display: inline; } .sq-probe.stale .sq-probe-g, .sq-probe.offline .sq-probe-g { display: none; } }
+.sq-probe-g:not(:empty) { margin-left: 1px; }
 .sq-warn { position: absolute; right: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--warning); color: #0b0b0b; font-size: 10px; font-weight: 800; display: grid; place-items: center; }
 .sq-sun { font-size: 10px; color: #1b1f1a; opacity: 0.6; }
 .warnings { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 4px; }
@@ -1089,6 +1096,16 @@ button.pm-item.danger { color: var(--critical-ink); }
 .sn-problem { flex-basis: 100%; color: var(--warning-ink, #8a5a00); font-size: 12.5px; }
 .sn-problem .block { display: block; }
 .sn-stale { color: var(--text-muted); font-style: italic; }
+.probe-list li { align-items: flex-start; }
+.probe-num { font-size: 15px; min-width: 2.2em; }
+.probe-list .grow { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+.probe-val { min-width: 4.5em; font-weight: 600; }
+.probe-val.dry { color: var(--critical, #b3402a); }
+.probe-val.stale, .probe-val.offline { color: var(--text-muted); font-style: italic; font-weight: 400; }
+.probe-where { flex: 1 1 100%; }
+.probe-flag { color: var(--text-muted); font-style: italic; }
+.probe-flag.dry { color: var(--critical, #b3402a); font-style: normal; font-weight: 600; }
+.soil-sensor summary { cursor: pointer; }
 
 /* ---- Auto-fill dialog (views/Autofill.tsx) ---- */
 dialog.autofill {
@@ -1419,6 +1436,7 @@ button.help-tip-btn:hover, button.help-tip-btn.active {
   .sq-next .tabular { display: none; }
   .sq-multi { min-width: 11px; height: 11px; padding: 0 2px; left: 1px; bottom: 1px; font-size: 8px; }
   .sq-count { right: 1px; bottom: 1px; padding: 0 1px; font-size: 8px; }
+  .sq-probe { left: 1px; top: 1px; height: 11px; padding: 0 2px; font-size: 8px; max-width: calc(100% - 14px); }
   .sq-warn { width: 11px; height: 11px; right: 1px; top: 1px; font-size: 8px; }
 }
 @media (pointer: coarse) {
