@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { drySensors, groupSensorEntities, sensorEntityIds, type EntityLite } from '../src/core/sensors.ts';
+import { sampleGarden } from '../src/core/defaults.ts';
+import { drySensors, groupSensorEntities, probeDryBelow, sensorEntityIds, setDryBelow, setProbeDryBelow, type EntityLite } from '../src/core/sensors.ts';
 
 const e = (id: string, name: string, state: string, unit: string, deviceClass?: string): EntityLite => ({ id, name, state, unit, deviceClass });
 
@@ -32,9 +33,57 @@ describe('linked sensors', () => {
   it('flags soil below its dry level only', () => {
     const [soil] = groupSensorEntities(ENTITIES);
     const sensors = [{ ...soil, dryBelow: 25 }, { id: 'x', name: 'No alert', moisture: 'sensor.other' }];
-    expect(drySensors(sensors, { 'sensor.soil_meter_1_soil_moisture': 23.3, 'sensor.other': 1 })).toEqual([{ sensorId: soil.id, name: 'Soil meter 1', value: 23.3, dryBelow: 25 }]);
-    expect(drySensors(sensors, { 'sensor.soil_meter_1_soil_moisture': 30 })).toEqual([]);
-    expect(drySensors(sensors, { 'sensor.soil_meter_1_soil_moisture': null })).toEqual([]);
+    expect(drySensors({ sensors }, { 'sensor.soil_meter_1_soil_moisture': 23.3, 'sensor.other': 1 })).toEqual([{ sensorId: soil.id, name: 'Soil meter 1', value: 23.3, dryBelow: 25 }]);
+    expect(drySensors({ sensors }, { 'sensor.soil_meter_1_soil_moisture': 30 })).toEqual([]);
+    expect(drySensors({ sensors }, { 'sensor.soil_meter_1_soil_moisture': null })).toEqual([]);
     expect(sensorEntityIds(sensors)).toEqual(['sensor.soil_meter_1_soil_moisture', 'sensor.soil_meter_1_temperature', 'sensor.other']);
+  });
+});
+
+describe('“dry below” levels', () => {
+  const id = 'sensor.soil_sensor_2';
+  const linked = [{ id: 'sns_2', name: 'Sensor 2', moisture: id, dryBelow: 40 }];
+  const garden = () => ({ ...sampleGarden(), sensors: linked.map((s) => ({ ...s })) });
+
+  it('cannot link a probe whose id is not <device>_<kind>', () => {
+    expect(groupSensorEntities([e(id, 'Soil Sensor 2', '22', '%', 'moisture')])).toEqual([]);
+  });
+
+  it('keeps an existing linked level, and lets the probe’s own level win', () => {
+    expect(setDryBelow(garden(), id)).toBe(40);
+    const g = { ...garden(), probeDryBelow: { [id]: 20 } };
+    expect(probeDryBelow(g, id)).toBe(20);
+    expect(drySensors(g, { [id]: 30 })).toEqual([]);
+    expect(drySensors(g, { [id]: 19 })).toMatchObject([{ sensorId: 'sns_2', dryBelow: 20 }]);
+  });
+
+  it('defaults to 30% for planting use, but a linked sensor with no level raises nothing', () => {
+    const g = { ...sampleGarden(), sensors: [{ id: 'sns_2', name: 'Sensor 2', moisture: id }] };
+    expect(setDryBelow(g, id)).toBeUndefined();
+    expect(probeDryBelow(g, id)).toBe(30);
+    expect(drySensors(g, { [id]: 1 })).toEqual([]);
+  });
+
+  it('0 turns the linked alert off and is stored as 0', () => {
+    const g = setProbeDryBelow(garden(), id, 0);
+    expect(g.probeDryBelow).toEqual({ [id]: 0 });
+    expect(probeDryBelow(g, id)).toBe(0);
+    expect(drySensors(g, { [id]: 0 })).toEqual([]);
+    expect(drySensors(g, { [id]: -1 })).toEqual([]);
+    expect(drySensors({ sensors: [{ ...linked[0], dryBelow: 0 }] }, { [id]: 0 })).toEqual([]);
+  });
+
+  it('leaves one level behind: setting or clearing replaces the linked sensor’s older one', () => {
+    const before = garden();
+    const set = setProbeDryBelow(before, id, 55.4);
+    expect(set.probeDryBelow).toEqual({ [id]: 55 });
+    expect('dryBelow' in set.sensors![0]).toBe(false);
+    expect(before.sensors![0].dryBelow).toBe(40);
+    const cleared = setProbeDryBelow(set, id, undefined);
+    expect('probeDryBelow' in cleared).toBe(false);
+    expect(probeDryBelow(cleared, id)).toBe(30);
+    expect(setProbeDryBelow(before, id, undefined).sensors![0]).not.toHaveProperty('dryBelow');
+    expect(setProbeDryBelow(set, id, 55)).toBe(set);
+    expect(setProbeDryBelow(cleared, id, undefined)).toBe(cleared);
   });
 });

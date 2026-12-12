@@ -92,7 +92,7 @@ export function buildAgenda({ garden, weather, season, events, readings, activeR
       title: `Water ${a.plantName} (${a.bedName} · Sensor ${a.label} — ${Math.round(a.value)}%)`,
       detail: `Sensor ${a.label} reads ${Math.round(a.value)}%, below the ${a.dryBelow}% dry level.`,
     });
-  for (const a of drySensors(garden.sensors, sensorValues)) {
+  for (const a of drySensors(garden, sensorValues)) {
     if (garden.sensors?.some((s) => s.id === a.sensorId && s.moisture && covered.has(s.moisture))) continue;
     items.push({ id: `dry-${a.sensorId}`, priority: 1, category: 'water', icon: '🪴', title: `${a.name}: soil is dry (${Math.round(a.value)}%)`, detail: `Below your ${a.dryBelow}% alert level, so it's time to water.` });
   }

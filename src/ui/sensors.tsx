@@ -1,8 +1,8 @@
 // Linked Home Assistant sensors: polling their values, the Today card, and the Settings manager.
 import { useEffect, useState } from 'react';
 import type { LinkedSensor } from '../core/types.ts';
-import { agoWords, freshValues, groupSensorEntities, sensorEntityIds, sensorProblem, type EntityReading, type SensorProblem } from '../core/sensors.ts';
-import { discoverSoilProbes, plantingProbeIds, probeDryBelow, probeHolders, type SoilProbe } from '../core/soilprobes.ts';
+import { DEFAULT_PROBE_DRY_BELOW, agoWords, freshValues, groupSensorEntities, isDry, probeDryBelow, sensorEntityIds, sensorProblem, setDryBelow, setProbeDryBelow, type EntityReading, type SensorProblem } from '../core/sensors.ts';
+import { discoverSoilProbes, plantingProbeIds, probeHolders, type SoilProbe } from '../core/soilprobes.ts';
 import { useGarden } from './store.tsx';
 import { api, type HaEntityLite } from './api.ts';
 import { NumberInput, Status } from './components/Field.tsx';
@@ -86,6 +86,7 @@ export function SensorCard({ values, error, loaded }: { values: Record<string, S
   const soil = sensors.filter((s) => s.moisture);
   const air = sensors.filter((s) => !s.moisture);
   const now = Date.now();
+  const holders = probeHolders(garden);
   // Only judge readings once Home Assistant has answered (otherwise everything would look "missing").
   const judge = loaded && !error;
   const noReadings = !!error && sensorEntityIds(sensors).every((id) => values[id]?.value == null);
@@ -101,7 +102,9 @@ export function SensorCard({ values, error, loaded }: { values: Record<string, S
     const bad = (id?: string) => problems.some((x) => x.id === id && x.p.kind !== 'stale');
     const stale = (id?: string) => problems.some((x) => x.id === id && x.p.kind === 'stale');
     // A stale or missing reading is not a live one: don't show it as news, and don't call the soil dry from it.
-    const dry = !bad(s.moisture) && !stale(s.moisture) && m?.value != null && s.dryBelow != null && m.value < s.dryBelow;
+    // The same level the alerts use: the one set, or the default while the probe is in a planting.
+    const level = s.moisture ? (holders.get(s.moisture)?.live ? probeDryBelow(garden, s.moisture) : setDryBelow(garden, s.moisture)) : undefined;
+    const dry = !bad(s.moisture) && !stale(s.moisture) && m?.value != null && level != null && isDry(m.value, level);
     const val = (id: string | undefined, text: string) => (bad(id) ? null : <span className={stale(id) ? 'sn-stale' : undefined}>{text}</span>);
     return (
       <li key={s.id} className={dry ? 'dry' : ''}>
@@ -141,6 +144,19 @@ export function SensorCard({ values, error, loaded }: { values: Record<string, S
   );
 }
 
+/** The one "dry below" level of a soil-moisture entity; empty = not set, 0 = alerts off. */
+function DryBelowField({ entityId, name, placeholder }: { entityId: string; name: string; placeholder: string }) {
+  const { garden, update } = useGarden();
+  const level = setDryBelow(garden, entityId);
+  const set = (v: number | undefined) => update((g) => setProbeDryBelow(g, entityId, v));
+  return (
+    <label className="row gap small ln-dry">Dry below
+      <NumberInput value={level ?? NaN} placeholder={placeholder} min={0} max={100} suffix="%" label={`Dry below, percent — ${name} (0 turns alerts off)`} onChange={set} onClear={() => set(undefined)} />
+      {level === 0 && <span className="muted">alerts off</span>}
+    </label>
+  );
+}
+
 /** Settings: linked devices (rename, dry alert, remove) and a picker for the rest. */
 export function SensorsSection() {
   const { garden, update, server } = useGarden();
@@ -154,6 +170,7 @@ export function SensorsSection() {
   const set = (list: LinkedSensor[]) => update((g) => ({ ...g, sensors: list }));
   const patch = (id: string, p: Partial<LinkedSensor>) => set(sensors.map((s) => (s.id === id ? { ...s, ...p } : s)));
   const used = new Set(sensorEntityIds(sensors));
+  const holders = probeHolders(garden);
   const candidates = all ? groupSensorEntities(all).filter((c) => ![c.temperature, c.humidity, c.moisture].some((e) => e && used.has(e))) : [];
   const val = (id?: string) => {
     const e = id && all?.find((x) => x.id === id);
@@ -161,7 +178,7 @@ export function SensorsSection() {
   };
   return (
     <StatusCard id="set-sensors" title="Linked sensors" status={sensorsCardStatus(sensors.length, err, all != null)}>
-      <p className="muted small">Temperature, humidity and soil-moisture sensors from Home Assistant, shown on Today. Set a “dry below” level on a soil sensor to get a watering reminder in the digest.</p>
+      <p className="muted small">Temperature, humidity and soil-moisture sensors from Home Assistant, shown on Today. Set a “dry below” level on a soil sensor to get a watering reminder in the digest; 0 turns its alerts off.</p>
       {err && <Status tone="warning">{err}</Status>}
       {sensors.length > 0 && (
         <ul className="linked-list">
@@ -172,9 +189,7 @@ export function SensorsSection() {
                 {[s.moisture && `💧 ${val(s.moisture)}`, s.temperature && `🌡 ${val(s.temperature)}`, s.humidity && `${val(s.humidity)} RH`].filter(Boolean).join(' · ')}
               </span>
               {s.moisture && (
-                <label className="row gap small ln-dry">Dry below
-                  <NumberInput value={s.dryBelow ?? NaN} min={0} max={100} suffix="%" label={`Dry below, percent — ${s.name} (0 turns the alert off)`} onChange={(v) => patch(s.id, { dryBelow: v > 0 ? Math.round(v) : undefined })} />
-                </label>
+                <DryBelowField entityId={s.moisture} name={s.name} placeholder={holders.has(s.moisture) ? String(DEFAULT_PROBE_DRY_BELOW) : 'off'} />
               )}
               <button className="link small" onClick={() => set(sensors.filter((x) => x.id !== s.id))} aria-label={`Unlink ${s.name}`}>Unlink</button>
             </li>
@@ -253,7 +268,9 @@ export function probeState(garden: Parameters<typeof probeDryBelow>[0], entityId
   if (p?.kind === 'stale') return { kind: 'stale', short: 'old', note: `last reading ${agoWords(p.hours)} ago (${whenText(p.since, now)})` };
   const v = probe.reading.value!;
   const pct = `${Math.round(v)}%`;
-  return { kind: v < probeDryBelow(garden, entityId) ? 'dry' : 'ok', pct, short: pct, note: v < probeDryBelow(garden, entityId) ? `dry, below ${probeDryBelow(garden, entityId)}%` : undefined };
+  const level = probeDryBelow(garden, entityId);
+  const dry = isDry(v, level);
+  return { kind: dry ? 'dry' : 'ok', pct, short: pct, note: dry ? `dry, below ${level}%` : undefined };
 }
 
 /** Settings: the numbered probes and which planting each one is in. */
@@ -274,7 +291,7 @@ export function SoilProbesSection() {
         : { text: 'none found', attention: true, tone: 'info' as const };
   return (
     <StatusCard id="set-soil-probes" title="Soil sensors" status={status}>
-      <p className="muted small">Every soil-moisture sensor Home Assistant has, numbered. Put one in a planting from the Beds page (open a square → Soil sensor).</p>
+      <p className="muted small">Every soil-moisture sensor Home Assistant has, numbered. Put one in a planting from the Beds page (open a square → Soil sensor). A planting gets a watering reminder when its sensor reads below the “dry below” level: {DEFAULT_PROBE_DRY_BELOW}% unless you change it, and 0 turns that sensor’s alerts off.</p>
       {error && <Status tone="warning">{error}</Status>}
       {probes.length > 0 && (
         <ul className="linked-list probe-list" aria-label="Soil sensors">
@@ -293,6 +310,7 @@ export function SoilProbesSection() {
                     <span className="muted">→ Unassigned</span>
                   )}
                 </span>
+                <DryBelowField entityId={p.id} name={`sensor ${p.label}`} placeholder={String(DEFAULT_PROBE_DRY_BELOW)} />
               </li>
             );
           })}
