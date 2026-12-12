@@ -6,6 +6,7 @@ import { planningYear, seasonFor } from './schedule.ts';
 import { plantingInterval, scheduleSlot, seasonOfDate } from './succession.ts';
 import { getPlant } from './plants.ts';
 import { cleanPlantingNote } from './plantingnote.ts';
+import { cleanDryBelow } from './sensors.ts';
 
 export const defaultIrrigation = (): BedIrrigation => ({
   sensorDry: 15,
@@ -88,11 +89,24 @@ function cleanProbe(pl: BedPlanting): BedPlanting {
   return v ? { ...rest, soilSensorEntity: v } : rest;
 }
 
+/** Per-probe "dry below" levels kept to whole percentages (0 = off); junk entries and an empty map are dropped. */
+function cleanProbeLevels(levels: unknown): Record<string, number> | undefined {
+  if (!levels || typeof levels !== 'object' || Array.isArray(levels)) return undefined;
+  const out = Object.entries(levels).flatMap(([id, v]) => {
+    const level = cleanDryBelow(v);
+    return id.trim() && level != null ? [[id.trim(), level] as const] : [];
+  });
+  return out.length ? Object.fromEntries(out) : undefined;
+}
+
 /** Bring older saved gardens up to the current shape. */
 export function migrateGarden(g: Garden, today = new Date()): Garden {
   const plan = planningYear(g.site, today);
+  const { probeDryBelow: savedLevels, ...saved } = g;
+  const probeDryBelow = cleanProbeLevels(savedLevels);
   return {
-    ...g,
+    ...saved,
+    ...(probeDryBelow ? { probeDryBelow } : {}),
     site: syncLocation(g.site),
     journal: Array.isArray(g.journal) ? g.journal : [],
     seeds: Array.isArray(g.seeds) ? g.seeds : [],

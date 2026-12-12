@@ -1,5 +1,5 @@
 // Linked Home Assistant climate & soil sensors: grouping raw entities into devices, and dry-soil alerts.
-import type { LinkedSensor } from './types.ts';
+import type { Garden, LinkedSensor } from './types.ts';
 
 export interface EntityLite {
   id: string;
@@ -52,15 +52,63 @@ export interface SensorAlert {
   dryBelow: number;
 }
 
-/** Soil-moisture sensors reading below their alert level. */
-export function drySensors(sensors: LinkedSensor[] | undefined, values: Record<string, number | null | undefined>): SensorAlert[] {
+/** Soil-moisture sensors reading below their alert level. A linked sensor with no level set raises none. */
+export function drySensors(garden: DryLevels, values: Record<string, number | null | undefined>): SensorAlert[] {
   const out: SensorAlert[] = [];
-  for (const s of sensors ?? []) {
-    if (!s.moisture || s.dryBelow == null) continue;
+  for (const s of garden.sensors ?? []) {
+    if (!s.moisture) continue;
+    const dryBelow = setDryBelow(garden, s.moisture);
     const v = values[s.moisture];
-    if (v != null && Number.isFinite(v) && v < s.dryBelow) out.push({ sensorId: s.id, name: s.name, value: v, dryBelow: s.dryBelow });
+    if (dryBelow != null && v != null && Number.isFinite(v) && isDry(v, dryBelow)) out.push({ sensorId: s.id, name: s.name, value: v, dryBelow });
   }
   return out;
+}
+
+// --- "Dry below" levels ------------------------------------------------------------------------
+// One level per soil-moisture entity, whether it is read by a planting, a linked sensor or both.
+
+/** Default "dry below" level (percent) for a probe on a planting when none is set. */
+export const DEFAULT_PROBE_DRY_BELOW = 30;
+
+type DryLevels = Pick<Garden, 'sensors' | 'probeDryBelow'>;
+
+/** A usable level: a whole percentage from 0 (alerts off) to 100, or undefined for anything that isn't a number. */
+export const cleanDryBelow = (v: unknown): number | undefined =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(100, Math.max(0, Math.round(v))) : undefined;
+
+/** The level someone set for this entity (0 = off): the probe's own, else a linked sensor's. Undefined when unset. */
+export function setDryBelow(garden: DryLevels, entityId: string): number | undefined {
+  const own = cleanDryBelow(garden.probeDryBelow?.[entityId]);
+  if (own != null) return own;
+  return cleanDryBelow(garden.sensors?.find((s) => s.moisture === entityId && cleanDryBelow(s.dryBelow) != null)?.dryBelow);
+}
+
+/** The level in force for a probe: the one set, else 30%. 0 means no alerts. */
+export const probeDryBelow = (garden: DryLevels, entityId: string): number => setDryBelow(garden, entityId) ?? DEFAULT_PROBE_DRY_BELOW;
+
+/** Is this reading dry at this level? A level of 0 is off, so nothing is. */
+export const isDry = (value: number, dryBelow: number): boolean => dryBelow > 0 && value < dryBelow;
+
+/**
+ * Set (0 = off) or clear (undefined = back to the default) a probe's level. Linked sensors on the same
+ * entity lose their own older level, so there is only ever one. The same garden comes back when nothing changes.
+ */
+export function setProbeDryBelow(garden: Garden, entityId: string, level: number | undefined): Garden {
+  const next = cleanDryBelow(level);
+  const stale = !!garden.sensors?.some((s) => s.moisture === entityId && s.dryBelow !== undefined);
+  if (!stale && garden.probeDryBelow?.[entityId] === next) return garden;
+  const { [entityId]: _old, ...levels } = garden.probeDryBelow ?? {};
+  if (next != null) levels[entityId] = next;
+  const { probeDryBelow: _map, ...rest } = garden;
+  return {
+    ...rest,
+    ...(Object.keys(levels).length ? { probeDryBelow: levels } : {}),
+    ...(stale ? { sensors: garden.sensors!.map((s) => {
+      if (s.moisture !== entityId) return s;
+      const { dryBelow: _level, ...sensor } = s;
+      return sensor;
+    }) } : {}),
+  };
 }
 
 /** All HA entity ids a garden's linked sensors read. */
