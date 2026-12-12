@@ -105,6 +105,13 @@ npm test             # core model tests (vitest)
 npm run typecheck
 ```
 
+**Checks.** A change has to pass CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) on every pull request and push to `main`: `npm ci`, `npm run typecheck`, the tests and `npm run build`, on Node 22.18. It needs no secrets, Home Assistant or Claude sign-in. The tests run in two steps, the ones that start real servers (`tests/server-*.test.ts`) one file at a time:
+
+```bash
+npm test -- --exclude "tests/server-*.test.ts"
+npm test -- tests/server- --no-file-parallelism
+```
+
 Without Home Assistant configured, the server runs in **demo mode**. It simulates eight numbered soil sensors (#1–#8; #1–#4 are `sensor.demo_bed_N_soil_moisture`, next to `switch.demo_bed_N_valve` valves), so you can try everything, including putting a sensor in a planting.
 
 **Your data** lives in `data/garden.json`. The server keeps automatic copies in `data/backups/` (before the first change each day and before big deletions, newest 20), which you can restore from Settings. If two devices edit at once, the second one to save is asked whether to load the other version or keep its own; nothing is overwritten silently. Run only **one** server per data folder.
