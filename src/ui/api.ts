@@ -5,6 +5,7 @@ import { fetchForecast, fetchArchive, fetchSeasonWeather, type SeasonWeather } f
 import type { ServerHealth } from '../core/serverFeatures.ts';
 import type { Advice, AdviceRequest } from '../core/advice.ts';
 import type { EntityReading } from '../core/sensors.ts';
+import { toBase64 } from '../core/fullbackup.ts';
 
 const apiUrl = (p: string) => new URL('api/' + p, document.baseURI).toString();
 
@@ -201,6 +202,14 @@ export const api = {
   advise: (request: AdviceRequest) => j<{ advice: Advice }>('plan/advise', { method: 'POST', body: JSON.stringify({ request }) }).then((r) => r.advice),
   pushover: () => j<PushoverStatus>('pushover'),
   photoUrl: (id: string) => apiUrl(`photos/${encodeURIComponent(id)}.jpg`),
+  /** A stored photo as base64 (for a full backup); null when the server doesn't have it. */
+  async photoBase64(id: string): Promise<string | null> {
+    const res = await fetch(apiUrl(`photos/${encodeURIComponent(id)}.jpg`));
+    if (res.status === 404) return null;
+    if (res.status === 401) onAuthRequired?.();
+    if (!res.ok) throw new Error(`Couldn’t read a sky photo from the server (${res.status})`);
+    return toBase64(new Uint8Array(await res.arrayBuffer()));
+  },
   putPhoto: (id: string, dataUrl: string) => j<{ ok: true }>(`photos/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ dataUrl }) }),
   deletePhoto: (id: string) => j<{ ok: true }>(`photos/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   lidarDatasets: (lat: number, lon: number) => j<{ name: string; year: number | null; count: number }[]>(`survey/lidar/datasets?lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}`),

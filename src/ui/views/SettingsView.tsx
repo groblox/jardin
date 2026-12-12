@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Garden, Site } from '../../core/types.ts';
+import type { Site } from '../../core/types.ts';
 import { useGarden } from '../store.tsx';
 import { api, type BackupInfo, type ClaudeStatusInfo, type HaStatus, type PushoverStatus } from '../api.ts';
 import { SensorsSection, SoilProbesSection } from '../sensors.tsx';
@@ -13,6 +13,7 @@ import { Field, NumberInput, Status } from '../components/Field.tsx';
 import { fmtTime } from '../format.ts';
 import { appLink } from '../../core/links.ts';
 import { APP_VERSION } from '../../core/serverFeatures.ts';
+import { MAX_BACKUP_FILE_BYTES, buildFullBackup, exportableGarden, keepNotify, parseBackup, uploadPhotos } from '../../core/fullbackup.ts';
 import { claudeCardStatus, haCardStatus, notifyCardStatus } from '../settingsStatus.ts';
 import { loadTheme, saveTheme, type ThemeChoice } from '../prefs.ts';
 
@@ -167,26 +168,61 @@ function DisplaySection() {
   );
 }
 
+const photoCount = (n: number) => `${n} sky photo${n === 1 ? '' : 's'}`;
+
 function DataSection() {
   const { garden, update, server } = useGarden();
   const fileRef = useRef<HTMLInputElement>(null);
-  const exportJson = () => {
-    const blob = new Blob([JSON.stringify(garden, null, 2)], { type: 'application/json' });
+  const [busy, setBusy] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ tone: 'good' | 'warning' | 'critical'; text: string } | null>(null);
+
+  const download = (parts: string[], suffix: string) => {
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `jardin-${garden.site.name.replace(/\W+/g, '-').toLowerCase()}.json`;
+    a.href = URL.createObjectURL(new Blob(parts, { type: 'application/json' }));
+    a.download = `jardin-${garden.site.name.replace(/\W+/g, '-').toLowerCase()}${suffix}.json`;
     a.click();
     URL.revokeObjectURL(a.href);
   };
+  const exportJson = () => download([JSON.stringify(exportableGarden(garden), null, 2)], '');
 
-  const importJson = async (f: File) => {
+  const exportFull = async () => {
+    setMsg(null);
+    setBusy('Gathering the garden…');
     try {
-      const g = JSON.parse(await f.text()) as Garden;
-      if (g.version !== 1 || !g.site || !Array.isArray(g.beds)) throw new Error('Not a Jardin garden file');
-      if (!confirm(`Replace the current garden with “${g.site.name ?? 'imported garden'}” (${g.beds.length} bed${g.beds.length === 1 ? '' : 's'})? You can undo this.`)) return;
-      update(() => migrateGarden(g));
+      const { parts, photos, missing } = await buildFullBackup(garden, api.photoBase64, (n, of) => setBusy(`Reading sky photo ${n} of ${of}…`));
+      download(parts, '-full');
+      setMsg(missing.length
+        ? { tone: 'warning', text: `Downloaded with ${photoCount(photos)}. ${photoCount(missing.length)} couldn’t be found on the server and ${missing.length === 1 ? 'isn’t' : 'aren’t'} in the file.` }
+        : { tone: 'good', text: `Downloaded the garden with ${photoCount(photos)}.` });
     } catch (e: any) {
-      alert(e.message);
+      setMsg({ tone: 'critical', text: `No backup was made. ${e.message}` });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const importFile = async (f: File) => {
+    setMsg(null);
+    setBusy('Reading the file…');
+    try {
+      if (f.size > MAX_BACKUP_FILE_BYTES) throw new Error('That file is too large to be a Jardin backup.');
+      const backup = parseBackup(await f.text());
+      // A garden that can't be brought up to date fails here, before anything is uploaded.
+      migrateGarden(keepNotify(backup.garden, garden));
+      const beds = backup.garden.beds.length;
+      const notes = [
+        server && backup.photos.length ? `${photoCount(backup.photos.length)} will be uploaded.` : '',
+        !server && backup.photos.length ? `${photoCount(backup.photos.length)} can’t be restored without the Jardin server.` : '',
+        backup.missing.length ? `The file doesn’t contain ${photoCount(backup.missing.length)} the garden refers to; ${backup.missing.length === 1 ? 'it shows' : 'they show'} only if this server still has ${backup.missing.length === 1 ? 'it' : 'them'}.` : '',
+      ].filter(Boolean).join(' ');
+      if (!confirm(`Replace the current garden with “${backup.garden.site.name ?? 'imported garden'}” (${beds} bed${beds === 1 ? '' : 's'})? You can undo this.${notes ? `\n\n${notes}` : ''}`)) return;
+      if (server) await uploadPhotos(backup.photos, api.putPhoto, (n, of) => setBusy(`Uploading sky photo ${n} of ${of}…`));
+      update((g) => migrateGarden(keepNotify(backup.garden, g)));
+      setMsg({ tone: 'good', text: 'Restored.' });
+    } catch (e: any) {
+      setMsg({ tone: 'critical', text: e.message });
+    } finally {
+      setBusy(null);
     }
   };
   return (
@@ -194,10 +230,14 @@ function DataSection() {
       <h3>Backups &amp; data</h3>
       <p className="muted small">{server ? 'Saved on the Jardin server (data/garden.json), so every device on your network sees the same garden.' : 'Saved in this browser only. Run the server to share it across devices.'}</p>
       <div className="row gap wrap">
-        <button onClick={exportJson}>Download a backup (JSON)</button>
-        <button onClick={() => fileRef.current?.click()}>Restore from a backup…</button>
-        <input ref={fileRef} type="file" accept="application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importJson(f); }} />
+        {server && <button onClick={exportFull} disabled={!!busy}>Download a full backup</button>}
+        <button onClick={exportJson} disabled={!!busy}>{server ? 'Download garden only (JSON)' : 'Download a backup (JSON)'}</button>
+        <button onClick={() => fileRef.current?.click()} disabled={!!busy}>Restore from a backup…</button>
+        <input ref={fileRef} type="file" accept="application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) importFile(f); }} />
       </div>
+      {busy && <p className="muted small" role="status">{busy}</p>}
+      {msg && <Status tone={msg.tone}>{msg.text}</Status>}
+      <p className="muted small">{server ? 'A full backup is one file with the garden and its sky photos. ' : ''}Backup files leave out your Home Assistant and notification settings, so set those up again on a new install.</p>
       {server && <Backups />}
       <div className="danger-zone">
         <div>
