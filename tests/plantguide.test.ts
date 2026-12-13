@@ -11,11 +11,13 @@ import {
   plantNames,
   rotationYearsFor,
   sowingBasics,
+  type PlantAilment,
   type PlantGuide,
 } from '../src/core/plantguide.ts';
 import { PlantGuideDisclosure } from '../src/ui/components/PlantGuide.tsx';
 
-const GUIDE_FIELDS: (keyof PlantGuide)[] = ['botanical', 'familyCommon', 'planting', 'care', 'pests', 'harvest'];
+const TEXT_FIELDS: (Exclude<keyof PlantGuide, 'ailments'>)[] = ['botanical', 'familyCommon', 'planting', 'care', 'harvest'];
+const AILMENT_FIELDS: (keyof PlantAilment)[] = ['name', 'signs', 'treatment'];
 
 describe('PLANT_GUIDES catalog completeness', () => {
   it('covers 100% of built-in catalog plants with complete, non-empty guide entries', () => {
@@ -23,7 +25,7 @@ describe('PLANT_GUIDES catalog completeness', () => {
     for (const plant of PLANTS) {
       const guide = PLANT_GUIDES[plant.id];
       expect(guide, `missing guide for ${plant.id}`).toBeDefined();
-      for (const field of GUIDE_FIELDS) {
+      for (const field of TEXT_FIELDS) {
         const val = guide[field];
         expect(typeof val, `${plant.id}.${field} type`).toBe('string');
         expect(val.trim().length, `${plant.id}.${field} non-empty`).toBeGreaterThanOrEqual(4);
@@ -32,6 +34,27 @@ describe('PLANT_GUIDES catalog completeness', () => {
       }
       // Botanical name is a capitalized Latin binomial (at least genus + epithet).
       expect(guide.botanical, `${plant.id}.botanical`).toMatch(/^[A-Z][a-z]+ [a-z×]/);
+    }
+  });
+
+  it('gives every built-in catalog plant at least 2 structured ailments with name, signs, and treatment', () => {
+    for (const plant of PLANTS) {
+      const guide = PLANT_GUIDES[plant.id];
+      expect(Array.isArray(guide.ailments), `${plant.id}.ailments is array`).toBe(true);
+      expect(guide.ailments.length, `${plant.id}.ailments >= 2`).toBeGreaterThanOrEqual(2);
+      const seen = new Set<string>();
+      for (const [i, ailment] of guide.ailments.entries()) {
+        for (const field of AILMENT_FIELDS) {
+          const val = ailment[field];
+          expect(typeof val, `${plant.id}.ailments[${i}].${field} type`).toBe('string');
+          expect(val.trim().length, `${plant.id}.ailments[${i}].${field} non-empty`).toBeGreaterThanOrEqual(4);
+          expect(val, `${plant.id}.ailments[${i}].${field} trimmed`).toBe(val.trim());
+          expect(val, `${plant.id}.ailments[${i}].${field} no placeholder`).not.toMatch(/\b(TODO|TBD|FIXME|lorem)\b/i);
+        }
+        const key = ailment.name.toLowerCase();
+        expect(seen.has(key), `${plant.id} duplicate ailment ${ailment.name}`).toBe(false);
+        seen.add(key);
+      }
     }
   });
 
@@ -124,7 +147,10 @@ describe('PlantGuideDisclosure rendering', () => {
     expect(html).toContain('Growing guide for Tomato');
     expect(html).toContain('<dt>Planting</dt>');
     expect(html).toContain('<dt>Care &amp; feeding</dt>');
-    expect(html).toContain('<dt>Watch for</dt>');
+    expect(html).toContain('<dt>Common ailments &amp; treatments</dt>');
+    expect(html).toContain('<ul class="plant-guide-ailments">');
+    expect(html).toContain('<b>Early blight</b>');
+    expect(html).toContain('<b>Blossom-end rot</b>');
     expect(html).toContain('<dt>Harvest</dt>');
     expect(html).toContain('<dt>Good companions</dt>');
     expect(html).toContain('<dt>Avoid</dt>');

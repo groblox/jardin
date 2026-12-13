@@ -1506,3 +1506,8 @@ button.note-add { align-self: flex-start; margin-top: 4px; }
 .plant-guide-row { display: flex; flex-direction: column; gap: 1px; }
 .plant-guide-dl dt { font-size: 11px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; color: var(--text-muted); }
 .plant-guide-dl dd { margin: 0; color: var(--text-primary); line-height: 1.45; overflow-wrap: break-word; }
+.plant-guide-ailments { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.plant-guide-ailments li { padding-left: 8px; border-left: 2px solid var(--grid); display: flex; flex-direction: column; gap: 1px; }
+.ailment-head b { font-weight: 600; color: var(--text-primary); }
+.ailment-signs { color: var(--text-secondary); }
+.ailment-fix { color: var(--text-primary); }

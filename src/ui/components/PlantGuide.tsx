@@ -58,8 +58,20 @@ export function PlantGuideDisclosure({
             <dd>{guide.care}</dd>
           </div>
           <div className="plant-guide-row">
-            <dt>Watch for</dt>
-            <dd>{guide.pests}</dd>
+            <dt>Common ailments &amp; treatments</dt>
+            <dd>
+              <ul className="plant-guide-ailments">
+                {guide.ailments.map((a) => (
+                  <li key={a.name}>
+                    <div className="ailment-head">
+                      <b>{a.name}</b>
+                      <span className="ailment-signs"> — {a.signs}</span>
+                    </div>
+                    <div className="ailment-fix">{a.treatment}</div>
+                  </li>
+                ))}
+              </ul>
+            </dd>
           </div>
           <div className="plant-guide-row">
             <dt>Harvest</dt>
