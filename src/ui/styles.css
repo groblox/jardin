@@ -1239,6 +1239,7 @@ button.help-tip-btn:hover, button.help-tip-btn.active {
   padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border);
   background: var(--surface-1); color: var(--text-primary);
   box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22); line-height: 1.4; white-space: normal;
+  overflow-y: auto; overscroll-behavior: contain;
 }
 
 .palette-top { display: flex; align-items: center; gap: 6px; }
@@ -1489,3 +1490,19 @@ button.help-tip-btn:hover, button.help-tip-btn.active {
 .planting-note textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .planting-note .field-hint { align-self: flex-end; }
 button.note-add { align-self: flex-start; margin-top: 4px; }
+
+/* On-demand plant growing guide: collapsed by default, calm editorial layout when opened. */
+.plant-guide { min-width: 0; }
+.plant-guide > summary { max-width: 100%; }
+.help-tip-pop .plant-guide { margin-top: 8px; }
+.plant-guide-body {
+  margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 6px; min-width: 0;
+}
+.plant-guide-taxon { margin: 0; color: var(--text-secondary); overflow-wrap: anywhere; }
+.plant-guide-taxon em { font-style: italic; color: var(--text-primary); }
+.plant-guide-facts { margin: 0; line-height: 1.4; }
+.plant-guide-dl { margin: 2px 0 0; display: flex; flex-direction: column; gap: 7px; }
+.plant-guide-row { display: flex; flex-direction: column; gap: 1px; }
+.plant-guide-dl dt { font-size: 11px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; color: var(--text-muted); }
+.plant-guide-dl dd { margin: 0; color: var(--text-primary); line-height: 1.45; overflow-wrap: break-word; }

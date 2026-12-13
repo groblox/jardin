@@ -110,7 +110,7 @@ export function HelpTip({ label, children }: { label: string; children: ReactNod
   const wrapRef = useRef<HTMLSpanElement>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; maxHeight: number } | null>(null);
 
   useLayoutEffect(() => {
     if (!open || !btnRef.current || !popRef.current) return;
@@ -119,8 +119,15 @@ export function HelpTip({ label, children }: { label: string; children: ReactNod
     const vw = document.documentElement.clientWidth;
     const vh = window.innerHeight;
     const left = Math.max(8, Math.min(b.right - p.width, vw - p.width - 8));
-    const top = b.bottom + 6 + p.height <= vh - 8 ? b.bottom + 6 : Math.max(8, b.top - p.height - 6);
-    setPos({ left, top });
+    const below = vh - (b.bottom + 6) - 8;
+    const above = b.top - 6 - 8;
+    if (p.height <= below || below >= above) {
+      const top = b.bottom + 6;
+      setPos({ left, top, maxHeight: Math.max(160, vh - top - 8) });
+    } else {
+      const top = Math.max(8, b.top - p.height - 6);
+      setPos({ left, top, maxHeight: Math.max(160, b.top - top - 6) });
+    }
   }, [open]);
 
   useEffect(() => {
@@ -134,16 +141,19 @@ export function HelpTip({ label, children }: { label: string; children: ReactNod
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
     };
-    const onScrollOrResize = () => setOpen(false);
+    const onScroll = (e: Event) => {
+      if (!popRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onResize = () => setOpen(false);
     document.addEventListener('pointerdown', onDown, true);
     window.addEventListener('keydown', onKey);
-    window.addEventListener('scroll', onScrollOrResize, true);
-    window.addEventListener('resize', onScrollOrResize);
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', onResize);
     return () => {
       document.removeEventListener('pointerdown', onDown, true);
       window.removeEventListener('keydown', onKey);
-      window.removeEventListener('scroll', onScrollOrResize, true);
-      window.removeEventListener('resize', onScrollOrResize);
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', onResize);
     };
   }, [open]);
 
@@ -166,7 +176,7 @@ export function HelpTip({ label, children }: { label: string; children: ReactNod
           className="help-tip-pop small"
           role="dialog"
           aria-label={label}
-          style={pos ? { left: pos.left, top: pos.top } : { left: 0, top: 0, visibility: 'hidden' }}
+          style={pos ? { left: pos.left, top: pos.top, maxHeight: pos.maxHeight } : { left: 0, top: 0, visibility: 'hidden' }}
         >
           {children}
         </div>

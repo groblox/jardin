@@ -10,6 +10,7 @@ import { fmtDate, isoDate, uid } from '../../core/util.ts';
 import { Field, NumberInput, Status } from '../components/Field.tsx';
 import { PlanSection } from '../components/Page.tsx';
 import { PlantIcon } from '../components/PlantIcon.tsx';
+import { PlantGuideDisclosure } from '../components/PlantGuide.tsx';
 
 const STATUS: Record<SeedNeed['status'], { tone: 'good' | 'warning' | 'critical' | 'info'; label: string }> = {
   have: { tone: 'good', label: 'In seed box' },
@@ -202,6 +203,12 @@ export function SeedsPanel({ year }: { year: number }) {
               </div>
             ) : (
               <div><button className="link small" onClick={() => setTestDraft(blankTest())}>+ Add germination test</button></div>
+            )}
+            {adding.plantId && PLANT_BY_ID[adding.plantId] && (
+              <PlantGuideDisclosure
+                plant={PLANT_BY_ID[adding.plantId]}
+                summary={`Growing guide for ${PLANT_BY_ID[adding.plantId].name}`}
+              />
             )}
             <div className="row gap">
               <button className="primary" disabled={!adding.plantId || !!testError} onClick={() => {
