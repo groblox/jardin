@@ -107,7 +107,7 @@ npm run typecheck
 
 Without Home Assistant configured, the server runs in **demo mode**. It simulates eight numbered soil sensors (#1–#8; #1–#4 are `sensor.demo_bed_N_soil_moisture`, next to `switch.demo_bed_N_valve` valves), so you can try everything, including putting a sensor in a planting.
 
-**Your data** lives in `data/garden.json`. The server keeps automatic copies in `data/backups/` (before the first change each day and before big deletions, newest 20), which you can restore from Settings. If two devices edit at once, the second one to save is asked whether to load the other version or keep its own; nothing is overwritten silently. Run only **one** server per data folder.
+**Your data** lives in `data/garden.json`. The server keeps automatic copies in `data/backups/` (before the first change each day and before big deletions, newest 20), which you can restore from Settings. Sky photos are separate files in `data/photos/`: **Settings → Backups & data → Download a full backup** puts the garden and every photo it uses into one file, which **Restore from a backup…** takes back (it also takes a garden-only JSON file). Neither download includes your Home Assistant or notification settings. A deleted photo is moved to `data/photos/trash/` and kept for at least 30 days, and longer while a server backup still uses it, so undo or restoring an older backup brings it back. If two devices edit at once, the second one to save is asked whether to load the other version or keep its own; nothing is overwritten silently. Run only **one** server per data folder.
 
 No internet weather (offline demo)? `node scripts/fake-weather.ts data` writes a synthetic forecast the server falls back to.
 

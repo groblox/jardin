@@ -15,6 +15,7 @@ export const SERVER_FEATURES = {
   'single-instance': 'a guard against two servers using the same data folder',
   'plan-advice': 'asking Claude to size and suggest crops for Auto-fill',
   'stale-bed-sensors': 'ignoring stale soil-moisture readings when watering',
+  'photo-trash': 'keeping deleted sky photos so undo and restore can bring them back',
 } as const;
 
 export type ServerFeature = keyof typeof SERVER_FEATURES;

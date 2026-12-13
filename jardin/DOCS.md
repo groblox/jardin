@@ -15,3 +15,7 @@ through the Supervisor automatically, so there is no token to enter.
 Valves may be `switch.*`, `valve.*` or `input_boolean.*` entities. Jardin always closes a valve
 at the end of a run and re-checks after restarts. As a belt-and-braces measure, also create an
 HA automation that turns each valve off if it has been on longer than your max runtime.
+
+**Backups:** under **Settings → Backups & data**, *Download a full backup* saves the garden and its sky
+photos in one file, and *Restore from a backup…* takes it back. Home Assistant and notification
+settings are not in the file.

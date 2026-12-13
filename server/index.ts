@@ -1,10 +1,11 @@
 // Jardin server: JSON API + static UI. Zero runtime dependencies (node:http).
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { join, extname, normalize } from 'node:path';
 import type { Garden } from '../src/core/types.ts';
 import { migrateGarden, sampleGarden } from '../src/core/defaults.ts';
-import { DATA_DIR, readJson, writeJson, snapshotGarden, listBackups, readBackup } from './store.ts';
+import { DATA_DIR, readJson, writeJson, snapshotGarden, listBackups, readBackup, backupPhotoIds } from './store.ts';
+import { savePhoto, readPhoto, trashPhoto, untrashPhotos, purgeTrash } from './photos.ts';
 import { loadHaConfig, saveHaConfig, haStatus, getStates, history, readSensor, entityLite } from './ha.ts';
 import { getForecast, getArchive, getSeasonWeather } from './weather.ts';
 import { initAgenda, notifyStatus, sendDigestNow, computeAgenda } from './agenda.ts';
@@ -14,6 +15,7 @@ import { loadPushover, pushoverStatus, savePushover } from './pushover.ts';
 import { getLidar, lidarDatasets } from './lidar.ts';
 import { askClaude, claudeStatus } from './claude.ts';
 import { ADVICE_SCHEMA, buildPrompt, parseAdvice, sanitizeAdviceRequest } from '../src/core/advice.ts';
+import { MAX_REQUEST_BYTES, isJpegBase64, referencedPhotoIds } from '../src/core/fullbackup.ts';
 
 import { APP_VERSION, SERVER_FEATURES } from '../src/core/serverFeatures.ts';
 import { acquireLock, releaseLock, LockHeldError } from './lock.ts';
@@ -51,9 +53,12 @@ async function body(req: IncomingMessage): Promise<any> {
   let size = 0;
   for await (const c of req) {
     size += c.length;
-    if (size > 25_000_000) throw Object.assign(new Error('Body too large'), { status: 413 });
-    chunks.push(c);
+    // An oversized body is still read (and dropped): leaving the loop early closes the connection, and
+    // the sender can see it break instead of this message. Far beyond the limit, just hang up.
+    if (size <= MAX_REQUEST_BYTES) chunks.push(c);
+    else if (size > 4 * MAX_REQUEST_BYTES) break;
   }
+  if (size > MAX_REQUEST_BYTES) throw Object.assign(new Error(`Too large: the server accepts at most ${MAX_REQUEST_BYTES / 1_000_000} MB per request`), { status: 413 });
   if (!chunks.length) return {};
   try {
     return JSON.parse(Buffer.concat(chunks).toString('utf8'));
@@ -115,6 +120,9 @@ route('PUT', '/api/garden', async (req) => {
   // "Keep mine" after a conflict: the other device's version is about to go — always keep a copy.
   if (req.headers['x-jardin-overwrite']) await snapshotGarden('overwrite').catch((e) => console.error('Backup failed:', e.message));
   else await backupBeforeSave(next).catch((e) => console.error('Backup failed:', e.message));
+  // Photos this save brings back (undo, a restored backup) come out of the trash.
+  const had = new Set(referencedPhotoIds(garden));
+  await untrashPhotos(referencedPhotoIds(next).filter((id) => !had.has(id))).catch((e) => console.error('Restoring a photo failed:', e.message));
   garden = next;
   await writeJson('garden.json', garden);
   return { ok: true, updatedAt: garden.updatedAt };
@@ -168,22 +176,26 @@ route('GET', '/api/ha/history', async (_r, u) => history(u.searchParams.get('ent
 // The raw value with its timestamps: the page applies the same staleness rule as the server.
 route('GET', '/api/ha/value', async (_r, u) => (await readSensor(u.searchParams.get('entity') ?? undefined)) ?? { value: null });
 
-// Sky photos (360° panoramas, downscaled in the browser) live as JPEG files under DATA_DIR/photos.
-const PHOTO_ID = /^[a-z0-9_-]{4,64}$/i;
-const photoPath = (id: string) => {
-  if (!PHOTO_ID.test(id)) throw Object.assign(new Error('Bad photo id'), { status: 400 });
-  return join(DATA_DIR, 'photos', id + '.jpg');
-};
+// Sky photos: see photos.ts. (They are read by the GET handler further down, which sends the JPEG itself.)
+async function purgeDeletedPhotos() {
+  const keep = await backupPhotoIds();
+  if (!keep) return;
+  for (const id of referencedPhotoIds(garden)) keep.add(id);
+  await purgeTrash(keep);
+}
+const purgeQuietly = () => purgeDeletedPhotos().catch((e) => console.error('Emptying the photo trash failed:', e.message));
+void purgeQuietly();
+
 route('PUT', '/api/photos/:id', async (req, _u, [id]) => {
   const { dataUrl } = await body(req);
   const m = /^data:image\/jpeg;base64,(.+)$/.exec(String(dataUrl ?? ''));
-  if (!m) throw Object.assign(new Error('Expected a JPEG data URL'), { status: 400 });
-  await mkdir(join(DATA_DIR, 'photos'), { recursive: true });
-  await writeFile(photoPath(id), Buffer.from(m[1], 'base64'));
+  if (!m || !isJpegBase64(m[1])) throw Object.assign(new Error('Expected a JPEG data URL'), { status: 400 });
+  await savePhoto(id, Buffer.from(m[1], 'base64'));
   return { ok: true };
 });
 route('DELETE', '/api/photos/:id', async (_r, _u, [id]) => {
-  await rm(photoPath(id), { force: true });
+  await trashPhoto(id);
+  await purgeQuietly();
   return { ok: true };
 });
 
@@ -294,12 +306,15 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   const photo = req.method === 'GET' && /^\/api\/photos\/([^/]+)\.jpg$/.exec(path);
   if (photo) {
     try {
-      const data = await readFile(photoPath(decodeURIComponent(photo[1])));
+      const data = await readPhoto(decodeParam(photo[1]));
+      if (!data) return sendJson(res, 404, { error: 'No such photo' });
       res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=31536000, immutable' });
       res.end(data);
-    } catch {
-      res.writeHead(404, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'No such photo' }));
+    } catch (e: any) {
+      // A bad id can't name a photo; anything else is a file we have but can't read right now.
+      if (e?.status === 400) return sendJson(res, 404, { error: 'No such photo' });
+      console.error(`GET ${path}:`, e?.message ?? e);
+      sendJson(res, 500, { error: 'Couldn’t read the photo' });
     }
     return;
   }

@@ -1,5 +1,6 @@
 import { mkdir, readFile, writeFile, rename, readdir, stat, unlink, copyFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { referencedPhotoIds } from '../src/core/fullbackup.ts';
 
 export const DATA_DIR = process.env.DATA_DIR ?? join(process.cwd(), 'data');
 const BACKUP_DIR = () => join(DATA_DIR, 'backups');
@@ -86,6 +87,20 @@ export async function listBackups(): Promise<BackupInfo[]> {
     out.push({ name, at: `${m[1]}T${m[2]}:${m[3]}:00Z`, reason: m[4] as BackupInfo['reason'], bytes: s?.size ?? 0 });
   }
   return out.sort((a, b) => b.at.localeCompare(a.at) || b.name.localeCompare(a.name));
+}
+
+/** Sky photos any backup refers to; null when a backup can't be read, so the caller deletes nothing. */
+export async function backupPhotoIds(): Promise<Set<string> | null> {
+  const ids = new Set<string>();
+  try {
+    for (const f of await readdir(BACKUP_DIR())) {
+      if (!/^garden-.*\.json$/.test(f)) continue;
+      for (const id of referencedPhotoIds(JSON.parse(await readFile(join(BACKUP_DIR(), f), 'utf8')))) ids.add(id);
+    }
+  } catch (e: any) {
+    if (e?.code !== 'ENOENT') return null;
+  }
+  return ids;
 }
 
 export async function readBackup(name: string): Promise<unknown> {
