@@ -253,7 +253,7 @@ export interface LinkedSensor {
   humidity?: string;
   /** Soil moisture sensor (%). */
   moisture?: string;
-  /** Flag the soil as dry (Today + notifications) below this moisture %. */
+  /** Flag the soil as dry (Today + notifications) below this moisture %. A level in `Garden.probeDryBelow` wins. */
   dryBelow?: number;
 }
 
@@ -289,6 +289,8 @@ export interface Garden {
   seeds?: SeedPacket[];
   notify: NotifySettings;
   sensors?: LinkedSensor[];
+  /** "Dry below" moisture % per soil probe, by HA entity id. 0 turns that probe's alerts off; no entry = the default. */
+  probeDryBelow?: Record<string, number>;
   /** Today items marked done / snoozed / skipped, by agenda item id. */
   agendaMarks?: Record<string, AgendaMark>;
   /** People the garden feeds. Auto-fill sizes each crop's quantity from it (absent = 2). */

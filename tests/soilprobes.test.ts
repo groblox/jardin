@@ -1,8 +1,8 @@
 // Numbered soil probes (#1–#8): finding them in Home Assistant, putting one in a planting, and the dry alert.
 import { describe, it, expect } from 'vitest';
-import { assignPlantingSoilSensor, discoverSoilProbes, isSoilMoistureEntity, plantingProbeAlerts, plantingProbeIds, probeHolders, probeLabel, probeNumberFrom, type ProbeEntity } from '../src/core/soilprobes.ts';
+import { assignPlantingSoilSensor, discoverSoilProbes, isSoilMoistureEntity, plantingProbeAlerts, plantingProbeIds, probeDryBelow, probeHolders, probeLabel, probeNumberFrom, type ProbeEntity } from '../src/core/soilprobes.ts';
 import { buildAgenda } from '../src/core/today.ts';
-import { freshValues, type EntityReading } from '../src/core/sensors.ts';
+import { freshValues, setProbeDryBelow, type EntityReading } from '../src/core/sensors.ts';
 import { migrateGarden, newBed, sampleGarden } from '../src/core/defaults.ts';
 import { copySeasonPlan } from '../src/core/succession.ts';
 import type { DailyWeather, Garden, WeatherBundle } from '../src/core/types.ts';
@@ -190,6 +190,33 @@ describe('migrateGarden and the probe field', () => {
   });
 });
 
+describe('migrateGarden and per-probe dry levels', () => {
+  const today = new Date(2027, 5, 15);
+  it('brings an older garden file up with its linked levels intact and no new ones', () => {
+    const old = JSON.parse(JSON.stringify(garden()));
+    delete old.seeds;
+    for (const b of old.beds) delete b.soilTests;
+    for (const b of old.beds) for (const p of b.plantings) delete p.season;
+    old.beds[0].plantings[1].soilSensorEntity = 'sensor.soil_sensor_2';
+    old.sensors = [{ id: 'sns_a', name: 'A', moisture: 'sensor.a_moisture', dryBelow: 25 }];
+    const m = migrateGarden(old, today);
+    expect('probeDryBelow' in m).toBe(false);
+    expect(probeDryBelow(m, 'sensor.soil_sensor_2')).toBe(30);
+    expect(probeDryBelow(m, 'sensor.a_moisture')).toBe(25);
+  });
+  it('keeps levels, 0 included, through a JSON round trip', () => {
+    const g = setProbeDryBelow(setProbeDryBelow(garden(), 'sensor.soil_sensor_2', 0), 'sensor.s3', 45);
+    const m = migrateGarden(JSON.parse(JSON.stringify(g)), today);
+    expect(m.probeDryBelow).toEqual({ 'sensor.soil_sensor_2': 0, 'sensor.s3': 45 });
+    expect(migrateGarden(m, today)).toEqual(m);
+  });
+  it('drops junk and keeps levels in range', () => {
+    const g = { ...garden(), probeDryBelow: { ' sensor.a ': 33.6, 'sensor.b': '40', 'sensor.c': null, 'sensor.d': 250, 'sensor.e': -5, ' ': 20 } as any };
+    expect(migrateGarden(g, today).probeDryBelow).toEqual({ 'sensor.a': 34, 'sensor.d': 100, 'sensor.e': 0 });
+    for (const bad of [null, [], 'x', {}]) expect('probeDryBelow' in migrateGarden({ ...garden(), probeDryBelow: bad as any }, today)).toBe(false);
+  });
+});
+
 describe('a probe stays with its physical planting', () => {
   it('is not copied when a season plan is copied', () => {
     const g = assignPlantingSoilSensor(garden(), 'b1', 'tom', 'sensor.s2');
@@ -268,6 +295,37 @@ describe('dry alerts on a planting', () => {
     const items = agenda(g, { 'sensor.soil_sensor_2_moisture': reading(35) });
     expect(items.some((i) => i.id === 'dry-sns_2')).toBe(true);
     expect(probeItem(items)).toBeUndefined();
+  });
+  // `sensor.soil_sensor_2` isn't `<device>_<kind>`, so it can't be linked: its level lives on the probe.
+  const unlinked = 'sensor.soil_sensor_2';
+  const gardenUnlinked = () => {
+    const g = assignPlantingSoilSensor(garden(), 'b1', 'tom', unlinked);
+    for (const b of g.beds) b.irrigation.mode = 'off';
+    return g;
+  };
+  it('alerts an unlinked probe at 30% until a level is set, then at that level', () => {
+    expect(probeDryBelow(gardenUnlinked(), unlinked)).toBe(30);
+    expect(probeItem(agenda(gardenUnlinked(), { [unlinked]: reading(29) }))?.detail).toMatch(/30%/);
+    const g = setProbeDryBelow(gardenUnlinked(), unlinked, 45);
+    expect(probeItem(agenda(g, { [unlinked]: reading(44) }))?.detail).toMatch(/45%/);
+    expect(probeItem(agenda(g, { [unlinked]: reading(45) }))).toBeUndefined();
+    const low = setProbeDryBelow(gardenUnlinked(), unlinked, 10);
+    expect(probeItem(agenda(low, { [unlinked]: reading(22) }))).toBeUndefined();
+  });
+  it('0 turns a planting’s alert off, for an unlinked probe', () => {
+    const g = setProbeDryBelow(gardenUnlinked(), unlinked, 0);
+    expect(probeDryBelow(g, unlinked)).toBe(0);
+    expect(agenda(g, { [unlinked]: reading(0) }).filter((i) => i.category === 'water')).toEqual([]);
+  });
+  it('0 turns off both the planting alert and the linked-sensor alert', () => {
+    const id = 'sensor.soil_sensor_2_moisture';
+    const g = gardenWithProbe();
+    g.sensors = [{ id: 'sns_2', name: 'Soil Sensor 2', moisture: id, dryBelow: 40 }];
+    const off = setProbeDryBelow(g, id, 0);
+    expect(agenda(off, { [id]: reading(1) }).filter((i) => i.id.startsWith('dry-'))).toEqual([]);
+    // Also from a file that carries the 0 on the linked sensor itself.
+    g.sensors[0].dryBelow = 0;
+    expect(agenda(g, { [id]: reading(1) }).filter((i) => i.id.startsWith('dry-'))).toEqual([]);
   });
   it('plantingProbeAlerts takes only fresh values and falls back to the id’s own number for the label', () => {
     const g = gardenWithProbe();

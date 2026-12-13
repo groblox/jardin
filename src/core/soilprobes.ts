@@ -2,7 +2,9 @@
 // A probe sits in one spot at a time, so a probe belongs to at most one planting in the whole garden.
 import type { Bed, BedPlanting, Garden } from './types.ts';
 import { PLANT_BY_ID } from './plants.ts';
-import { entityReading, sensorProblem, type EntityReading, type SensorProblem } from './sensors.ts';
+import { entityReading, isDry, probeDryBelow, sensorProblem, type EntityReading, type SensorProblem } from './sensors.ts';
+
+export { DEFAULT_PROBE_DRY_BELOW, probeDryBelow } from './sensors.ts';
 
 /** The slice of a Home Assistant entity that probe discovery needs (what `/api/ha/entities` returns). */
 export interface ProbeEntity {
@@ -28,9 +30,6 @@ export interface SoilProbe {
   named: boolean;
   reading: EntityReading;
 }
-
-/** Default "dry below" level (percent) for a probe on a planting, when no linked sensor sets one. */
-export const DEFAULT_PROBE_DRY_BELOW = 30;
 
 const SOIL_WORDS = /soil|garden|plant|\bbeds?\b|grow|veg|herb|tomato|\bpots?\b|planter/i;
 const NOT_SOIL = /leak|flood|basement|bath|sump|washer|dishwasher|laundry|toilet|sink|roof|crawl/i;
@@ -189,12 +188,6 @@ export interface PlantingProbeAlert {
   dryBelow: number;
 }
 
-/** The "dry below" level for a probe: a linked sensor's own level if it has one, else 30%. */
-export function probeDryBelow(garden: Garden, entityId: string): number {
-  const linked = (garden.sensors ?? []).find((s) => s.moisture === entityId && s.dryBelow != null);
-  return linked?.dryBelow ?? DEFAULT_PROBE_DRY_BELOW;
-}
-
 /**
  * Plantings in the ground whose probe reads below its dry level. `values` are the readings safe to act on
  * (`freshValues`): a stale or unavailable probe has none, and never raises an alert.
@@ -207,7 +200,7 @@ export function plantingProbeAlerts(garden: Garden, values: Record<string, numbe
       if (!id || !pl.plantedOn || pl.removedOn || (todayIso && pl.plantedOn > todayIso)) continue;
       const v = values[id];
       const dryBelow = probeDryBelow(garden, id);
-      if (v == null || !Number.isFinite(v) || v >= dryBelow) continue;
+      if (v == null || !Number.isFinite(v) || !isDry(v, dryBelow)) continue;
       out.push({ bedId: b.id, bedName: b.name, plantingId: pl.id, plantId: pl.plantId, plantName: PLANT_BY_ID[pl.plantId]?.name ?? pl.plantId, entityId: id, label: probeLabel(id, probes), value: v, dryBelow });
     }
   return out;

@@ -22,8 +22,10 @@ export function clampedNumber(text: string, min?: number, max?: number): number 
  * spinner arrows are used) — never keystroke by keystroke, so typing "12" doesn't pass through "1",
  * and a flow of 0 or a pH of 40 can't be entered. Text that isn't a number puts the old value back.
  */
-export function NumberInput({ value, onChange, step = 1, min, max, suffix, label }: {
+export function NumberInput({ value, onChange, onClear, placeholder, step = 1, min, max, suffix, label }: {
   value: number; onChange: (v: number) => void; step?: number; min?: number; max?: number; suffix?: string; label?: string;
+  /** Allows the field to be emptied (back to a default, shown as `placeholder`). Without it the old value returns. */
+  onClear?: () => void; placeholder?: string;
 }) {
   const shown = Number.isFinite(value) ? String(+value.toFixed(4)) : '';
   const [text, setText] = useState(shown);
@@ -32,6 +34,10 @@ export function NumberInput({ value, onChange, step = 1, min, max, suffix, label
     if (!focused.current) setText(shown);
   }, [shown]);
   const commit = (t: string) => {
+    if (onClear && !t.trim()) {
+      if (shown) onClear();
+      return setText('');
+    }
     const c = clampedNumber(t, min, max);
     if (c == null) return setText(shown);
     if (c !== value) onChange(c);
@@ -40,9 +46,14 @@ export function NumberInput({ value, onChange, step = 1, min, max, suffix, label
   return (
     <span className="num-input">
       <input
-        type="number" inputMode="decimal" value={text} step={step} min={min} max={max} aria-label={label}
+        type="number" inputMode="decimal" value={text} placeholder={placeholder} step={step} min={min} max={max} aria-label={label}
         onFocus={() => (focused.current = true)}
-        onBlur={() => { focused.current = false; commit(text); }}
+        onBlur={(e) => {
+          focused.current = false;
+          // A half-typed number reads as empty; that is a mistake to undo, not a request to clear.
+          if (e.target.validity.badInput) setText(shown);
+          else commit(text);
+        }}
         onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
         onChange={(e) => {
           setText(e.target.value);
