@@ -300,47 +300,26 @@ function NextInPlan({ steps, onOpen }: { steps: PlanStep[]; onOpen: () => void }
   );
 }
 
-/** Slim 1-line setup banner; opens Site & sun directly or expands to reveal all 5 steps. */
+/** Slim 1-line setup banner; opens Site & sun directly at the next step. */
 function SetupBanner() {
   const { garden, openSiteStep } = useGarden();
-  const [expanded, setExpanded] = useState(false);
   const steps = setupSteps(garden);
   const done = steps.filter((s) => s.done).length;
   const sample = hasSampleData(garden);
   if (done === steps.length && !sample) return null;
   const next = steps.find((s) => s.id === firstOpenStep(steps))!;
   return (
-    <section className={`setup-banner ${expanded ? 'open' : ''}`} aria-label="Yard setup">
-      <div className="setup-banner-row">
-        <button className="setup-banner-main" onClick={() => openSiteStep(sample ? 'yard' : next.id)}>
-          <span className="setup-banner-label">
-            <b>{sample ? 'Sample garden' : 'Finish setup'}</b>
-            <span className="muted"> · {sample ? 'Set up my yard' : `Next: ${next.title}`} </span>
-            <span className="muted tabular">({done}/{steps.length})</span>
-          </span>
-          <Icon name="arrow" size={15} />
-        </button>
-        <button
-          type="button"
-          className="link small setup-banner-toggle"
-          aria-expanded={expanded}
-          onClick={() => setExpanded((v) => !v)}
-        >
-          {expanded ? 'Hide' : 'Steps'}
-        </button>
-      </div>
-      {expanded && (
-        <ol className="setup-dots" aria-label="Setup steps">
-          {steps.map((s) => (
-            <li key={s.id} className={s.done ? 'done' : s.id === next.id ? 'next' : ''}>
-              <button onClick={() => openSiteStep(s.id)}>
-                <span className="dot" aria-hidden="true">{s.done ? <Icon name="check" size={12} /> : null}</span>
-                <span>{s.title}</span>
-              </button>
-            </li>
-          ))}
-        </ol>
-      )}
+    <section className="setup-banner" aria-label="Yard setup">
+      <button className="setup-banner-main" onClick={() => openSiteStep(sample ? 'yard' : next.id)}>
+        <span className="setup-banner-label">
+          <b>{sample ? 'Sample garden' : 'Finish setup'}</b>
+          <span className="muted"> · {sample ? 'Set up my yard' : `Next: ${next.title}`} </span>
+          <span className="muted tabular">({done}/{steps.length})</span>
+        </span>
+        <span className="setup-banner-cta small">
+          {sample ? 'Start' : 'Continue'} <Icon name="arrow" size={14} />
+        </span>
+      </button>
     </section>
   );
 }

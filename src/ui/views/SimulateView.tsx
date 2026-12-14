@@ -4,7 +4,7 @@ import { api } from '../api.ts';
 import { simulateSeason, type SeasonSim } from '../../core/simulate.ts';
 import { PLANT_BY_ID } from '../../core/plants.ts';
 import { addDays, fmtDate, isoDate } from '../../core/util.ts';
-import { Chart, Stat } from '../components/Chart.tsx';
+import { Chart } from '../components/Chart.tsx';
 import { Status } from '../components/Field.tsx';
 import { PlanSection } from '../components/Page.tsx';
 import { PlantIcon } from '../components/PlantIcon.tsx';
@@ -62,13 +62,13 @@ export function SimulatePanel({ planYear }: { planYear: number }) {
 
       {result && (
         <>
-          <section className="card">
-            <div className="stats">
-              <Stat label="Irrigation needed" value={`${result.irrigationGal.toFixed(0)} gal`} sub={`${result.irrigationEvents} waterings`} />
-              <Stat label="Effective rain" value={`${result.rainIn.toFixed(1)}"`} />
-              <Stat label="Crop water use" value={`${result.useIn.toFixed(1)}"`} />
-              <Stat label="Crops reaching harvest" value={`${result.crops.filter((c) => c.maturity).length} / ${result.crops.length}`} />
-            </div>
+          <section className="section">
+            <dl className="metric-row metric-row-4">
+              <div className="metric-item"><dt>Irrigation</dt><dd className="tabular">{result.irrigationGal.toFixed(0)} gal</dd><span className="metric-sub muted">{result.irrigationEvents} runs</span></div>
+              <div className="metric-item"><dt>Effective rain</dt><dd className="tabular">{result.rainIn.toFixed(1)}"</dd></div>
+              <div className="metric-item"><dt>Crop water use</dt><dd className="tabular">{result.useIn.toFixed(1)}"</dd></div>
+              <div className="metric-item"><dt>Harvested</dt><dd className="tabular">{result.crops.filter((c) => c.maturity).length} / {result.crops.length}</dd></div>
+            </dl>
             <Chart
               ariaLabel="Weekly water budget"
               title={`Weekly water budget in ${result.year}, inches`}
@@ -82,8 +82,8 @@ export function SimulatePanel({ planYear }: { planYear: number }) {
               format={(v) => `${v.toFixed(2)}"`}
             />
           </section>
-          <section className="card">
-            <h3>Crops</h3>
+          <section className="section">
+            <div className="section-head"><h3>Crops</h3></div>
             <div className="table-scroll">
               <table className="table">
                 <thead><tr><th>Crop</th><th>Planted</th><th>Ready</th><th>Days</th><th>Harvest ends</th><th>Frost days</th><th>Heat days</th><th>Sun</th></tr></thead>

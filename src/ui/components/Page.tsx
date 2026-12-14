@@ -95,7 +95,7 @@ export function PlanSection({
     savePlanSection(id, next);
   };
   return (
-    <details className={`card plan-section ${className}`} open={open || forceOpen}>
+    <details className={`hairline-disclosure plan-section ${className}`} open={open || forceOpen}>
       <summary className="plan-section-head" onClick={toggle}>
         <span className="plan-section-title">{title}</span>
         {summary && <span className="plan-section-sub muted small">{summary}</span>}

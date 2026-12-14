@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useElementWidth } from '../hooks.ts';
+import { useElementWidth, useMediaQuery } from '../hooks.ts';
 import { useGarden, useSeasonLink } from '../store.tsx';
 import { planningYear, plantNow, seasonFor } from '../../core/schedule.ts';
 import { agendaSeasons } from '../../core/today.ts';
@@ -19,6 +19,7 @@ import { addDays, fmtDate, isoDate, parseIso, uid } from '../../core/util.ts';
 import { Meter } from '../components/Chart.tsx';
 import { Status } from '../components/Field.tsx';
 import { EmptyState, openAllForPrint, PageHeader, PlanSection, SeasonPicker } from '../components/Page.tsx';
+import { ActionMenu, type ActionMenuEntry } from '../components/Overlay.tsx';
 import { SimulatePanel } from './SimulateView.tsx';
 import { PlantIcon, PlantSvgIcon } from '../components/PlantIcon.tsx';
 
@@ -38,6 +39,8 @@ function growthStatus(r: Growth, todayIso: string): { label: string; tone: 'acce
 
 export function PlanView() {
   const { garden, weather, update, setTab, openSiteStep, urlSeason, setUrlSeason, openBedsWithPlant, todayDate: today } = useGarden();
+  const isMobile = useMediaQuery('(max-width: 900px)');
+  const isCompact = useMediaQuery('(max-width: 700px)');
   const [year, setYear] = useState(() => urlSeason ?? seasonToShow(garden.site, today, garden.beds.flatMap((b) => b.plantings)));
   // The season shown goes into the page address, and a link that names another season moves the view.
   useSeasonLink(year, setYear);
@@ -150,13 +153,18 @@ export function PlanView() {
     }
   };
 
+  const planMenuItems: ActionMenuEntry[] = [
+    ...(planned ? [{ id: 'print', label: 'Print plan', onSelect: handlePrint, title: 'Print the timeline, seed list and tasks' }] : []),
+    ...(planned ? [{ id: 'ics', label: 'Add to calendar (.ics)', onSelect: downloadCalendar, disabled: !calendarEvents.length, title: `Download ${calendarEvents.length} open tasks for ${year}` }] : []),
+  ];
+
   return (
     <div className="view plan-view">
       <PageHeader title="Plan"
-        sub={<>Last frost <b>{fmtDate(season.lastFrost)}</b> · first frost <b>{fmtDate(season.firstFrost)}</b> · {season.frostFreeDays} frost-free days</>}
+        sub={<>Last frost <b>{fmtDate(season.lastFrost)}</b> · first frost <b>{fmtDate(season.firstFrost)}</b> · {season.frostFreeDays} days</>}
         actions={<>
-          <SeasonPicker year={year} onChange={setYear} />
-          {planned && <button className="no-print" onClick={handlePrint} title="Print the timeline, seed list and tasks">Print plan</button>}
+          <SeasonPicker year={year} onChange={setYear} label={isMobile ? '' : 'season'} />
+          {planMenuItems.length > 0 && <ActionMenu label="Plan actions" items={planMenuItems} className="no-print" />}
         </>} />
 
       <div className="plan-layout">
@@ -181,34 +189,57 @@ export function PlanView() {
 
           {growing.length > 0 && (
             <PlanSection id="growing" title="Growing now" summary={growingSummary}>
-              <p className="muted small">Development is simulated from actual & forecast temperatures and each bed’s sunlight, so harvest dates move with the weather.</p>
-              <div className="table-scroll">
-                <table className="table stack">
-                  <thead><tr><th>Crop</th><th>Bed</th><th>Planted</th><th>Progress</th><th>Ready</th><th>Alerts</th></tr></thead>
-                  <tbody>
-                    {growing.map(({ bedName, r, n }) => (
-                      <tr key={r.planting.id}>
-                        <td className="st-title"><PlantIcon id={r.plant.id} /> {r.plant.name}{n > 1 ? <span className="muted"> ×{n}</span> : null}</td>
-                        <td className="st-aside">{bedName}</td>
-                        <td className="tabular" data-label="Planted">{fmtDate(r.planting.plantedOn!)}</td>
-                        <td className="st-wide" style={{ minWidth: 150 }}>
-                          {(() => {
-                            const g = growthStatus(r, weather?.today ?? todayIso);
-                            return (
-                              <>
-                                <Meter value={Math.min(1, r.progress)} tone={g.tone} label={`${r.plant.name} progress`} />
-                                <span className={`small ${g.tone === 'warning' ? 'warn-ink' : 'muted'}`}>{g.label}</span>
-                              </>
-                            );
-                          })()}
-                        </td>
-                        <td className="tabular" data-label="Ready">{r.maturityDate ? fmtDate(r.maturityDate) : '—'}{r.harvestEndDate ? ` – ${fmtDate(r.harvestEndDate)}` : ''}</td>
-                        <td className="st-wide">{r.warnings.slice(0, 2).map((w, i) => <div key={i}><Status tone={w.level === 'bad' ? 'critical' : 'warning'}>{fmtDate(w.date)}: {w.kind}</Status></div>)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              {isCompact ? (
+                <ul className="hairline-list growing-list">
+                  {growing.map(({ bedName, r, n }) => {
+                    const g = growthStatus(r, weather?.today ?? todayIso);
+                    return (
+                      <li key={r.planting.id} className="growing-row">
+                        <div className="row between gap">
+                          <span className="grow"><b><PlantIcon id={r.plant.id} /> {r.plant.name}</b>{n > 1 ? <span className="muted small"> ×{n}</span> : null}</span>
+                          <span className="muted small">{bedName}</span>
+                        </div>
+                        <div className="growing-meta">
+                          <span className="growing-meter"><Meter value={Math.min(1, r.progress)} tone={g.tone} label={`${r.plant.name} progress`} /></span>
+                          <span className={`small ${g.tone === 'warning' ? 'warn-ink' : 'muted'}`}>{g.label}</span>
+                          {r.maturityDate && <span className="muted small tabular">· {fmtDate(r.maturityDate)}</span>}
+                        </div>
+                        {r.warnings.slice(0, 2).map((w, i) => (
+                          <div key={i}><Status tone={w.level === 'bad' ? 'critical' : 'warning'}>{fmtDate(w.date)}: {w.kind}</Status></div>
+                        ))}
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <div className="table-scroll">
+                  <table className="table">
+                    <thead><tr><th>Crop</th><th>Bed</th><th>Planted</th><th>Progress</th><th>Ready</th><th>Alerts</th></tr></thead>
+                    <tbody>
+                      {growing.map(({ bedName, r, n }) => (
+                        <tr key={r.planting.id}>
+                          <td><PlantIcon id={r.plant.id} /> {r.plant.name}{n > 1 ? <span className="muted"> ×{n}</span> : null}</td>
+                          <td className="muted">{bedName}</td>
+                          <td className="tabular">{fmtDate(r.planting.plantedOn!)}</td>
+                          <td style={{ minWidth: 150 }}>
+                            {(() => {
+                              const g = growthStatus(r, weather?.today ?? todayIso);
+                              return (
+                                <>
+                                  <Meter value={Math.min(1, r.progress)} tone={g.tone} label={`${r.plant.name} progress`} />
+                                  <span className={`small ${g.tone === 'warning' ? 'warn-ink' : 'muted'}`}>{g.label}</span>
+                                </>
+                              );
+                            })()}
+                          </td>
+                          <td className="tabular">{r.maturityDate ? fmtDate(r.maturityDate) : '—'}{r.harvestEndDate ? ` – ${fmtDate(r.harvestEndDate)}` : ''}</td>
+                          <td>{r.warnings.slice(0, 2).map((w, i) => <div key={i}><Status tone={w.level === 'bad' ? 'critical' : 'warning'}>{fmtDate(w.date)}: {w.kind}</Status></div>)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </PlanSection>
           )}
 
@@ -218,24 +249,23 @@ export function PlanView() {
           {planned && (
             <PlanSection id="tasks" title="Tasks" summary={tasksSummary} defaultOpen>
               <div className="row between wrap gap no-print">
-                <span className="muted small">Grouped by month — the next two active months open automatically.</span>
-                <span className="row gap wrap">
-                  <label className="row gap small"><input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Show completed</label>
-                  <button className="small" disabled={!calendarEvents.length} onClick={downloadCalendar}
-                    title={`Download the ${calendarEvents.length} job${calendarEvents.length === 1 ? '' : 's'} still to do in ${year} (seed starting included) as an .ics file for your phone or computer calendar. Importing it again later updates the same events.`}>
+                <label className="row gap small"><input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Show completed</label>
+                {!isMobile && (
+                  <button className="link small" disabled={!calendarEvents.length} onClick={downloadCalendar}
+                    title={`Download the ${calendarEvents.length} job${calendarEvents.length === 1 ? '' : 's'} still to do in ${year} as an .ics file`}>
                     Add to calendar (.ics)
                   </button>
-                </span>
+                )}
               </div>
-              {visible.length === 0 && <p className="muted">Nothing left to do this season{showDone ? '' : ' — tick “Show completed” to see what’s done'}.</p>}
+              {visible.length === 0 && <p className="muted small">Nothing left to do this season{showDone ? '' : ' — tick “Show completed” to see what’s done'}.</p>}
               {monthEntries.map(([month, list], idx) => {
-                const defaultMonthOpen = firstOpenIdx >= 0 && (idx === firstOpenIdx || idx === firstOpenIdx + 1);
+                const defaultMonthOpen = firstOpenIdx >= 0 && (idx === firstOpenIdx || (!isMobile && idx === firstOpenIdx + 1));
                 const monthTitle = parseIso(month + '-01').toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
                 return (
                   <details key={`${year}-${month}-${defaultMonthOpen ? 'o' : 'c'}`} className="task-month" open={defaultMonthOpen}>
                     <summary className="task-month-head">
                       <span>{monthTitle}</span>
-                      <span className="muted small tabular">· {list.length} task{list.length === 1 ? '' : 's'}</span>
+                      <span className="muted small tabular">· {list.length}</span>
                     </summary>
                     <ul className="tasks">
                       {list.map((r) => {
@@ -246,16 +276,16 @@ export function PlanView() {
                         const bed = garden.beds.find((b) => b.id === r.bedId);
                         return (
                           <li key={r.key} className={`${active ? 'active' : ''} ${done ? 'done' : ''}`}>
-                            <span className={`task-kind k-${r.kind}`}>{TASK_LABEL[r.kind]}</span>
+                            <span className={`task-verb k-${r.kind}`}>{TASK_LABEL[r.kind]}</span>
                             <span className="grow task-crops">
                               {r.tasks.map((t) => (
                                 <span key={t.plantId + t.title} className="task-crop" title={t.title}>
                                   <PlantIcon id={t.plantId} /> {PLANT_BY_ID[t.plantId]?.name}{t.plantingIds.length > 1 ? <span className="muted"> ×{t.plantingIds.length}</span> : null}
                                 </span>
                               ))}
-                              {bed && <span className="muted small">{bed.name}</span>}
+                              {bed && <span className="muted small">· {bed.name}</span>}
                             </span>
-                            <span className="tabular muted">{fmtDate(r.date)}{r.endDate ? ` – ${fmtDate(r.endDate)}` : ''}</span>
+                            <span className="tabular muted small">{fmtDate(r.date)}{r.endDate ? ` – ${fmtDate(r.endDate)}` : ''}</span>
                             {overdue && <Status tone="warning">due</Status>}
                             {done && <Status tone="good">done</Status>}
                             {actionable && <button className="small" onClick={() => r.tasks.forEach((t) => !(t.done || journalDone(t)) && complete(t))}>Done</button>}
@@ -438,7 +468,7 @@ function Gantt({ year }: { year: number }) {
           })}
         </svg>
       </div>
-      <figcaption className="muted small">Dashed lines: average last & first frost · solid: today · underline: when this crop can go in · faded: planned. Click a row to open that crop in Beds.</figcaption>
+      <figcaption className="muted small">Dashed: frost · Solid: today · Underline: planting window · Tap a row to open in Beds.</figcaption>
     </figure>
   );
 }

@@ -211,7 +211,6 @@ export function HealthView() {
           <section className="section">
             <div className="section-head">
               <h3>Health log</h3>
-              <button className="link small" onClick={() => setLogOpen(true)}>+ Log sighting</button>
             </div>
             {log.length === 0 ? (
               <p className="muted small">No sightings or treatments logged yet.</p>

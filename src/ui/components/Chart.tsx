@@ -34,7 +34,7 @@ interface Props {
   ariaLabel: string;
 }
 
-const PAD = { l: 44, r: 12, t: 12, b: 26 };
+const PAD = { l: 44, r: 12, t: 20, b: 26 };
 
 function niceTicks(lo: number, hi: number, n = 4): number[] {
   const span = hi - lo || 1;
@@ -157,8 +157,8 @@ export function Chart({ labels, series, height = 200, format = (v) => v.toFixed(
         <svg ref={ref} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={ariaLabel} onPointerMove={onMove} onPointerLeave={() => setHover(null)}>
           {forecastFrom != null && forecastFrom < n && (
             <g>
-              <rect x={PAD.l + forecastFrom * bandW} y={PAD.t} width={(n - forecastFrom) * bandW} height={ih} className="forecast-band" />
-              <text x={PAD.l + forecastFrom * bandW + 4} y={PAD.t + 11} className="axis-label">Forecast</text>
+              <rect x={PAD.l + forecastFrom * bandW} y={PAD.t - 14} width={(n - forecastFrom) * bandW} height={ih + 14} className="forecast-band" />
+              <text x={PAD.l + forecastFrom * bandW + 4} y={PAD.t - 4} className="axis-label">Forecast</text>
             </g>
           )}
           {ticks.map((t) => (
