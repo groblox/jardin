@@ -14,7 +14,7 @@ export interface CardStatus {
 export function haCardStatus(server: boolean, s: HaStatus | null): CardStatus {
   if (!server) return { text: 'needs the Jardin server', attention: false, tone: 'info' };
   if (!s) return { text: 'checking…', attention: null, tone: 'info' };
-  if (s.mode === 'demo') return { text: 'not connected (demo mode)', attention: true, tone: 'warning' };
+  if (s.mode === 'demo') return { text: 'demo mode', attention: false, tone: 'info' };
   if (!s.ok) return { text: 'can’t connect', attention: true, tone: 'critical' };
   return { text: `connected${s.mode === 'addon' ? ' as an add-on' : ''}${s.version ? ` · HA ${s.version}` : ''}`, attention: false, tone: 'good' };
 }

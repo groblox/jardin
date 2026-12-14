@@ -25,6 +25,8 @@ const PATHS: Record<string, string[]> = {
   download: ['M12 4v11', 'M7 10l5 5 5-5', 'M5 20h14'],
   sparkle: ['M11 3l1.9 5.6L18.5 10.5l-5.6 1.9L11 18l-1.9-5.6L3.5 10.5l5.6-1.9z', 'M19 3v4', 'M17 5h4', 'M19 16v4', 'M17 18h4'],
   more: ['M4 6h16', 'M4 12h16', 'M4 18h16'],
+  ellipsis: ['M5 12h.01', 'M12 12h.01', 'M19 12h.01'],
+  close: ['M6 6l12 12', 'M18 6l-12 12'],
 };
 
 export type IconName = keyof typeof PATHS;

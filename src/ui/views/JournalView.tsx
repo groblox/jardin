@@ -7,10 +7,11 @@ import { planningYear } from '../../core/schedule.ts';
 import { seasonOfDate } from '../../core/succession.ts';
 import { PLANTS, PLANT_BY_ID } from '../../core/plants.ts';
 import { fmtDate, isoDate, parseIso, uid } from '../../core/util.ts';
-import { Stat } from '../components/Chart.tsx';
+import { useMediaQuery } from '../hooks.ts';
 import { Field, NumberInput } from '../components/Field.tsx';
-import { PageHeader, SeasonPicker } from '../components/Page.tsx';
+import { HelpTip, PageHeader, SeasonPicker } from '../components/Page.tsx';
 import { Icon } from '../components/Icon.tsx';
+import { BottomSheet } from '../components/Overlay.tsx';
 import { PlantIcon } from '../components/PlantIcon.tsx';
 
 type Draft = Omit<JournalEntry, 'id'>;
@@ -21,11 +22,10 @@ const entryValid = (d: Draft) => !!d.date && (d.kind === 'harvest' ? !!d.plantId
 /** The fields of a journal entry: the same form adds a new entry and edits an existing one in place. */
 function EntryFields<T extends Draft>({ value, onChange, crops, onKind }: { value: T; onChange: (v: T) => void; crops: string[]; onKind?: (k: JournalEntry['kind']) => void }) {
   const { garden } = useGarden();
-  // The crops in the plan, plus this entry's own crop if it has since left the plan.
   const ids = crops.length ? (value.plantId && !crops.includes(value.plantId) ? [...crops, value.plantId] : crops) : PLANTS.map((p) => p.id);
   return (
     <>
-      <div className="grid3">
+      <div className="grid2">
         <Field label="Date"><input type="date" value={value.date} onChange={(e) => e.target.value && onChange({ ...value, date: e.target.value })} /></Field>
         <Field label="Type">
           <select value={value.kind} onChange={(e) => {
@@ -48,17 +48,17 @@ function EntryFields<T extends Draft>({ value, onChange, crops, onKind }: { valu
             {ids.map((c) => PLANT_BY_ID[c]).filter(Boolean).map((p) => <option key={p.id} value={p.id}>{p.icon} {p.name}</option>)}
           </select>
         </Field>
-        {value.kind === 'harvest' && (
-          <Field label="Amount">
-            <span className="row gap">
-              <NumberInput value={value.qty ?? 0} min={0} step={0.25} onChange={(v) => onChange({ ...value, qty: v })} />
-              <select value={value.unit ?? 'lb'} onChange={(e) => onChange({ ...value, unit: e.target.value as JournalEntry['unit'] })} aria-label="Unit">
-                {UNITS.map((u) => <option key={u}>{u}</option>)}
-              </select>
-            </span>
-          </Field>
-        )}
       </div>
+      {value.kind === 'harvest' && (
+        <Field label="Amount">
+          <span className="row gap">
+            <NumberInput value={value.qty ?? 0} min={0} step={0.25} onChange={(v) => onChange({ ...value, qty: v })} />
+            <select value={value.unit ?? 'lb'} onChange={(e) => onChange({ ...value, unit: e.target.value as JournalEntry['unit'] })} aria-label="Unit">
+              {UNITS.map((u) => <option key={u}>{u}</option>)}
+            </select>
+          </span>
+        </Field>
+      )}
       <Field label="Notes"><input value={value.text ?? ''} onChange={(e) => onChange({ ...value, text: e.target.value })} placeholder="What you saw or did" /></Field>
     </>
   );
@@ -66,11 +66,9 @@ function EntryFields<T extends Draft>({ value, onChange, crops, onKind }: { valu
 
 export function JournalView() {
   const { garden, update, removeWithUndo, urlSeason, urlSeasonRef, todayDate: today } = useGarden();
+  const isMobile = useMediaQuery('(max-width: 900px)');
   const maxYear = planningYear(garden.site, today);
   const [season, setSeason] = useState(() => (urlSeason != null && urlSeason <= maxYear ? urlSeason : seasonOfDate(garden.site, today)));
-  // A season chosen elsewhere since this page was last shown (Plan's "View in Journal", or just browsing
-  // Beds and Plan) is shown here too, when the journal has that season. The page stays mounted between
-  // visits, so this can't be left to the first render; and it never writes the address, so nothing loops.
   const seenUrl = useRef(urlSeasonRef.current);
   useEffect(() => {
     const now = urlSeasonRef.current;
@@ -78,23 +76,22 @@ export function JournalView() {
     seenUrl.current = now;
     if (now != null && now <= maxYear) setSeason(now);
   }, [urlSeason]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const [newOpen, setNewOpen] = useState(false);
   const [filterKind, setFilterKind] = useState<string>('');
   const [filterBed, setFilterBed] = useState<string>('');
   const [search, setSearch] = useState('');
-  // A new entry starts as the type you used last; before that a harvest while something is growing, else a note.
   const [draft, setDraft] = useState<Draft>(() => ({ date: isoDate(today), kind: defaultJournalKind(garden, isoDate(today), loadLastKind()), qty: 1, unit: 'lb' }));
-  /** The entry being changed in place in the list (a working copy; nothing is saved until Save changes). */
   const [editing, setEditing] = useState<JournalEntry | null>(null);
 
   const yields = useMemo(() => seasonYields(garden, season).filter((y) => y.expectedLb > 0 || y.harvestedLb > 0), [garden, season]);
-  // A long column of "0.0 / 45 lb" says little: crops with a harvest first, the top few, the rest on request.
   const [allYields, setAllYields] = useState(false);
   const YIELD_ROWS = 8;
   const shownYields = useMemo(() => {
     const ordered = [...yields].sort((a, b) => Number(b.harvestedLb > 0 || !!b.harvestedCount) - Number(a.harvestedLb > 0 || !!a.harvestedCount));
     return allYields ? ordered : ordered.slice(0, YIELD_ROWS);
   }, [yields, allYields]);
-  // A search spans every season ("when did I last see squash bugs?"); without one, show the chosen season.
+
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   const haystack = (e: JournalEntry) =>
     [e.text, PLANT_BY_ID[e.plantId ?? '']?.name, garden.beds.find((b) => b.id === e.bedId)?.name, JOURNAL_KINDS.find((k) => k.id === e.kind)?.label, e.date]
@@ -105,6 +102,7 @@ export function JournalView() {
     .filter((e) => !filterBed || e.bedId === filterBed)
     .sort((a, b) => b.date.localeCompare(a.date));
   const totalLb = garden.journal.filter((e) => seasonOfDate(garden.site, parseIso(e.date)) === season).reduce((s, e) => s + (harvestLb(e) ?? 0), 0);
+  const expectedLb = yields.reduce((s, y) => s + y.expectedLb, 0);
   const area = garden.beds.reduce((s, b) => s + b.widthFt * b.lengthFt, 0);
   const crops = [...new Set(garden.beds.flatMap((b) => b.plantings.map((p) => p.plantId)))];
 
@@ -116,6 +114,7 @@ export function JournalView() {
     }
     update((g) => ({ ...g, journal: [...g.journal, e] }));
     setDraft({ ...draft, text: '' });
+    setNewOpen(false);
   };
   const saveEdit = () => {
     if (!editing) return;
@@ -124,7 +123,6 @@ export function JournalView() {
       delete e.qty;
       delete e.unit;
     } else e.unit = e.unit ?? 'lb';
-    // A harvest logged from a square stays tied to that planting only while it is still the same crop and bed.
     const was = garden.journal.find((x) => x.id === e.id);
     if (was && (was.plantId !== e.plantId || was.bedId !== e.bedId)) delete e.plantingId;
     update((g) => ({ ...g, journal: g.journal.map((x) => (x.id === e.id ? e : x)) }));
@@ -143,39 +141,70 @@ export function JournalView() {
     URL.revokeObjectURL(a.href);
   };
 
+  const newEntryBody = (
+    <div className="col gap">
+      <EntryFields value={draft} onChange={setDraft} crops={crops} onKind={saveLastKind} />
+      <div className="row gap wrap">
+        <button className="primary" onClick={save} disabled={!entryValid(draft)}>Add entry</button>
+        <button type="button" onClick={() => setNewOpen(false)}>Cancel</button>
+      </div>
+    </div>
+  );
+
   return (
     <div className="view journal-view">
-      <PageHeader title="Journal" sub="Harvests, sightings, treatments and notes"
-        actions={<>
-          <SeasonPicker year={season} onChange={setSeason} max={planningYear(garden.site, today)} />
-          <button className="with-icon" onClick={exportCsv}><Icon name="download" size={16} /> Export CSV</button>
-        </>} />
+      <PageHeader
+        title="Journal"
+        actions={
+          <>
+            <SeasonPicker year={season} onChange={setSeason} label={isMobile ? '' : 'season'} max={maxYear} />
+            <button className="primary small with-icon" onClick={() => setNewOpen((o) => !o)}>
+              <Icon name="plus" size={15} /> New
+            </button>
+            <button className="small with-icon" onClick={exportCsv} title="Export journal as CSV" aria-label="Export CSV">
+              <Icon name="download" size={15} /> <span className="journal-csv-label">Export CSV</span>
+            </button>
+          </>
+        }
+      />
+
+      {isMobile ? (
+        <BottomSheet open={newOpen} onClose={() => setNewOpen(false)} title="New entry">
+          {newEntryBody}
+        </BottomSheet>
+      ) : null}
 
       <div className="journal-layout">
         <div className="col">
-          <section className="card">
-            <h3>New entry</h3>
-            <EntryFields value={draft} onChange={setDraft} crops={crops} onKind={saveLastKind} />
-            <button className="primary" onClick={save} disabled={!entryValid(draft)}>Add entry</button>
-          </section>
+          {!isMobile && newOpen && (
+            <section className="card journal-new-panel">
+              <div className="card-head">
+                <h3>New entry</h3>
+                <button type="button" className="link small" onClick={() => setNewOpen(false)}>Close</button>
+              </div>
+              {newEntryBody}
+            </section>
+          )}
 
-          <section className="card">
-            <div className="row between wrap gap">
-              <h3>{words.length ? `${entries.length} match${entries.length === 1 ? '' : 'es'} in all seasons` : 'Entries'}</h3>
-              <span className="row gap wrap">
-                <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search notes, crops, beds…" aria-label="Search the journal" />
-                <select value={filterKind} onChange={(e) => setFilterKind(e.target.value)} aria-label="Filter type">
-                  <option value="">All types</option>
-                  {JOURNAL_KINDS.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
-                </select>
-                <select value={filterBed} onChange={(e) => setFilterBed(e.target.value)} aria-label="Filter bed">
-                  <option value="">All beds</option>
-                  {garden.beds.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-                </select>
-              </span>
+          <section className="section">
+            <div className="section-head">
+              <h3>{words.length ? `${entries.length} match${entries.length === 1 ? '' : 'es'} in all seasons` : `Entries · ${entries.length}`}</h3>
             </div>
-            {entries.length === 0 && <p className="muted">{words.length ? 'Nothing in the journal matches.' : `No entries yet for ${season}. Harvests logged from Today or Beds show up here.`}</p>}
-            <ul className="journal-list">
+            <div className="journal-filters">
+              <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search notes, crops, beds…" aria-label="Search the journal" />
+              <select value={filterKind} onChange={(e) => setFilterKind(e.target.value)} aria-label="Filter type">
+                <option value="">All types</option>
+                {JOURNAL_KINDS.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
+              </select>
+              <select value={filterBed} onChange={(e) => setFilterBed(e.target.value)} aria-label="Filter bed">
+                <option value="">All beds</option>
+                {garden.beds.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>
+            </div>
+            {entries.length === 0 && (
+              <p className="muted small">{words.length ? 'Nothing in the journal matches.' : `No entries yet for ${season}. Tap + New or log harvests from Today or Beds.`}</p>
+            )}
+            <ul className="journal-list hairline-list">
               {entries.map((e) => {
                 const k = JOURNAL_KINDS.find((x) => x.id === e.kind);
                 if (editing?.id === e.id) {
@@ -184,8 +213,8 @@ export function JournalView() {
                       <div className="journal-edit" role="group" aria-label={`Edit ${k?.label.toLowerCase() ?? 'journal'} entry from ${fmtDate(e.date)}`}>
                         <EntryFields value={editing} onChange={setEditing} crops={crops} />
                         <div className="row gap wrap">
-                          <button className="primary" onClick={saveEdit} disabled={!entryValid(editing)}>Save changes</button>
-                          <button onClick={() => setEditing(null)}>Cancel</button>
+                          <button className="primary small" onClick={saveEdit} disabled={!entryValid(editing)}>Save changes</button>
+                          <button className="small" onClick={() => setEditing(null)}>Cancel</button>
                         </div>
                       </div>
                     </li>
@@ -193,14 +222,14 @@ export function JournalView() {
                 }
                 return (
                   <li key={e.id}>
-                    <span className="tabular muted">{fmtDate(e.date, words.length ? { month: 'short', day: 'numeric', year: 'numeric' } : undefined)}</span>
+                    <span className="tabular muted small">{fmtDate(e.date, words.length ? { month: 'short', day: 'numeric', year: 'numeric' } : undefined)}</span>
                     <span aria-hidden="true">{k?.icon}</span>
                     <span className="grow">
                       <b>{k?.label}</b>
                       {e.plantId && <> · {PLANT_BY_ID[e.plantId]?.name}</>}
                       {e.bedId && <span className="muted"> · {garden.beds.find((b) => b.id === e.bedId)?.name}</span>}
                       {e.kind === 'harvest' && e.qty != null && <> · <b className="tabular">{e.qty} {e.unit}</b></>}
-                      {e.text && <span className="block small">{e.text}</span>}
+                      {e.text && <span className="block small muted">{e.text}</span>}
                     </span>
                     <button className="link small" onClick={() => setEditing({ ...e })} aria-label={`Edit ${k?.label.toLowerCase() ?? 'journal'} entry from ${fmtDate(e.date)}`}>Edit</button>
                     <button className="link small" onClick={() => removeWithUndo(`Deleted ${k?.label.toLowerCase() ?? 'journal'} entry from ${fmtDate(e.date)}`, (g) => ({ ...g, journal: g.journal.filter((x) => x.id !== e.id) }))} aria-label="Delete entry">✕</button>
@@ -212,12 +241,27 @@ export function JournalView() {
         </div>
 
         <aside className="side-col">
-          <section className="card">
-            <h3>Harvest {season}</h3>
-            <div className="stats">
-              <Stat label="Harvested" value={`${totalLb.toFixed(1)} lb`} sub={area ? `${(totalLb / area).toFixed(2)} lb per sq ft of bed` : undefined} />
-              <Stat label="Plan expects" value={`${yields.reduce((s, y) => s + y.expectedLb, 0).toFixed(0)} lb`} sub="typical home-garden yields" />
+          <section className="section">
+            <div className="section-head">
+              <div className="row gap">
+                <h3>Harvest {season}</h3>
+                <HelpTip label="About harvest bars">
+                  <p>Bars show harvested weight against typical home-garden yields for your plan. Counts and bunches are listed alongside but not weighed.</p>
+                </HelpTip>
+              </div>
             </div>
+            <dl className="metric-row metric-row-2">
+              <div className="metric-item">
+                <dt>Harvested</dt>
+                <dd className="tabular">{totalLb.toFixed(1)} lb</dd>
+                {area > 0 && <span className="metric-sub muted tabular">{(totalLb / area).toFixed(2)} lb/sq ft</span>}
+              </div>
+              <div className="metric-item">
+                <dt>Plan expects</dt>
+                <dd className="tabular">{expectedLb.toFixed(0)} lb</dd>
+                <span className="metric-sub muted">typical yield</span>
+              </div>
+            </dl>
             {yields.length > 0 && (
               <ul className="yield-list" aria-label="Harvested versus expected by crop">
                 {shownYields.map((y) => {
@@ -237,7 +281,6 @@ export function JournalView() {
                 {allYields ? 'Show fewer' : `Show all ${yields.length} crops`}
               </button>
             )}
-            <p className="muted small">Bars show harvested weight against the plan’s typical yield. Counts and bunches are listed but not weighed.</p>
           </section>
         </aside>
       </div>

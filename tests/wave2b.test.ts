@@ -34,7 +34,7 @@ describe('Settings card status lines', () => {
   it('Home Assistant', () => {
     expect(haCardStatus(false, null)).toMatchObject({ attention: false, text: 'needs the Jardin server' });
     expect(haCardStatus(true, null).attention).toBeNull();
-    expect(haCardStatus(true, { mode: 'demo', ok: true })).toMatchObject({ attention: true });
+    expect(haCardStatus(true, { mode: 'demo', ok: true })).toMatchObject({ attention: false, text: 'demo mode' });
     expect(haCardStatus(true, { mode: 'manual', ok: false, error: 'x' })).toMatchObject({ attention: true, tone: 'critical' });
     expect(haCardStatus(true, { mode: 'manual', ok: true, version: '2026.11.1' })).toMatchObject({ attention: false, text: 'connected · HA 2026.11.1' });
   });

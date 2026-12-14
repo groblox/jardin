@@ -239,11 +239,30 @@ export function Chart({ labels, series, height = 200, format = (v) => v.toFixed(
   );
 }
 
-export function Meter({ value, max = 1, label, tone = 'accent' }: { value: number; max?: number; label?: string; tone?: 'accent' | 'good' | 'warning' | 'critical' }) {
+export function Meter({
+  value,
+  max = 1,
+  label,
+  tone = 'accent',
+  refMark,
+  refLabel,
+}: {
+  value: number;
+  max?: number;
+  label?: string;
+  tone?: 'accent' | 'good' | 'warning' | 'critical' | 'info';
+  /** Optional threshold tick mark along the bar (0..max). */
+  refMark?: number;
+  refLabel?: string;
+}) {
   const pct = Math.max(0, Math.min(100, (value / max) * 100));
+  const markPct = refMark != null ? Math.max(0, Math.min(100, (refMark / max) * 100)) : null;
   return (
-    <div className="meter" role="meter" aria-valuenow={value} aria-valuemin={0} aria-valuemax={max} aria-label={label}>
-      <div className={`meter-fill tone-${tone}`} style={{ width: `${pct}%` }} />
+    <div className={`meter${markPct != null ? ' meter-has-mark' : ''}`} role="meter" aria-valuenow={value} aria-valuemin={0} aria-valuemax={max} aria-label={label}>
+      <div className="meter-track">
+        <div className={`meter-fill tone-${tone}`} style={{ width: `${pct}%` }} />
+      </div>
+      {markPct != null && <span className="meter-mark" style={{ left: `${markPct}%` }} title={refLabel} aria-hidden="true" />}
     </div>
   );
 }

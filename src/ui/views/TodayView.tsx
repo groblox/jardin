@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
-import type { AgendaMark, JournalEntry, WeatherBundle } from '../../core/types.ts';
+import type { AgendaMark, JournalEntry, LinkedSensor, WeatherBundle } from '../../core/types.ts';
 import { useGarden } from '../store.tsx';
 import { api } from '../api.ts';
 import { buildAgenda, upcomingTasks, type AgendaItem } from '../../core/today.ts';
 import { TASK_LABEL, type Task } from '../../core/tasks.ts';
 import { SNOOZE_CHOICES, addMarks, applyMarks, makeMark, markMessage } from '../../core/agendamarks.ts';
-import { countWord, inWords, nextFrosts, nextInPlan, planCoverage, type PlanStep } from '../../core/seasonstrip.ts';
+import { inWords, nextFrosts, nextInPlan, planCoverage, type PlanStep } from '../../core/seasonstrip.ts';
 import { evaluateBed } from '../../core/water.ts';
 import { occupancyAt } from '../../core/succession.ts';
 import { PLANT_BY_ID } from '../../core/plants.ts';
@@ -13,6 +13,7 @@ import { WEATHER_CODES, frostDatesStale } from '../../core/weather.ts';
 import { sunTimes } from '../../core/solar.ts';
 import { heroMood } from '../../core/heromood.ts';
 import { firstOpenStep, hasSampleData, setupSteps } from '../../core/setup.ts';
+import { sensorEntityIds } from '../../core/sensors.ts';
 import { cToF, fmtDate, isoDate, mmToIn, parseIso, uid } from '../../core/util.ts';
 import { fmtTime } from '../format.ts';
 import { JOURNAL_KINDS, defaultJournalKind } from '../../core/journal.ts';
@@ -21,7 +22,8 @@ import { useFrostEstimate } from '../frost.ts';
 import { Meter } from '../components/Chart.tsx';
 import { NumberInput, Status } from '../components/Field.tsx';
 import { Icon } from '../components/Icon.tsx';
-import { plainValues, SensorCard, useSensorValues } from '../sensors.tsx';
+import { ActionMenu, type ActionMenuEntry } from '../components/Overlay.tsx';
+import { describeLinkedSensor, plainValues, useSensorValues, type SensorReading } from '../sensors.tsx';
 import { PlantIcon } from '../components/PlantIcon.tsx';
 import { SeedlingsCard } from './SeedStart.tsx';
 
@@ -44,6 +46,22 @@ function groupRows(list: AgendaItem[]): Row[] {
     } else out.push({ kind: 'item', it });
   }
   return out.map((r) => (r.kind === 'harvest' && r.items.length === 1 ? { kind: 'item', it: r.items[0] } : r));
+}
+
+/** Compact relative span for the 1-line Season bar ("4 mo", "3 wk", "5 d", "today"). */
+function shortSpan(days: number): string {
+  if (days <= 0) return 'today';
+  if (days === 1) return 'tomorrow';
+  if (days < 14) return `${days} d`;
+  if (days < 56) return `${Math.round(days / 7)} wk`;
+  return `${Math.round(days / 30)} mo`;
+}
+
+/** Trim generic instructional filler from inline agenda details while keeping dates & facts. */
+function conciseDetail(detail?: string): string | undefined {
+  if (!detail) return undefined;
+  const cleaned = detail.replace(/\s*Regular picking keeps plants producing\.?/i, '').trim();
+  return cleaned || undefined;
 }
 
 /** Stand-in when the forecast can't be fetched: tasks, seed starting, harvests and notes still work; weather alerts pause. */
@@ -110,14 +128,14 @@ export function TodayView() {
     <div className="view today-view">
       <section className={`today-hero card mood-${heroMood(today, td.getMonth(), garden.site.lat)}`}>
         <div className="hero-main">
-          <div className="muted small">{td.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })} · {garden.site.name}</div>
+          <div className="muted small">{td.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })} · {garden.site.name}</div>
           <h1>{urgent ? `${urgent} thing${urgent > 1 ? 's' : ''} need${urgent > 1 ? '' : 's'} you today` : visible.length ? 'Nothing urgent today' : 'All caught up'}</h1>
           {today && (
             <div className="hero-wx">
               <span className="hero-wx-icon" aria-hidden="true">{wc?.[1]}</span>
-              <span><b>{wc?.[0] ?? 'Today'}</b> · {cToF(today.tMaxC).toFixed(0)}° / {cToF(today.tMinC).toFixed(0)}°F
-                {today.precipProb != null && today.precipProb >= 20 && <> · {today.precipProb}% rain{today.precipMm >= 1 ? ` (${mmToIn(today.precipMm).toFixed(2)}")` : ''}</>}
-                {st.sunrise && st.sunset && <span className="muted"> · sun <span className="nowrap">{fmtTime(st.sunrise.getTime(), weather.timezone)}–{fmtTime(st.sunset.getTime(), weather.timezone)}</span></span>}
+              <span><b>{wc?.[0] ?? 'Today'}</b> · <span className="tabular">{cToF(today.tMaxC).toFixed(0)}°/{cToF(today.tMinC).toFixed(0)}°F</span>
+                {today.precipProb != null && today.precipProb >= 20 && <> · <span className="tabular">{today.precipProb}%</span>{today.precipMm >= 1 ? ` (${mmToIn(today.precipMm).toFixed(2)}")` : ''}</>}
+                {st.sunrise && st.sunset && <span className="muted"> · <span className="nowrap">{fmtTime(st.sunrise.getTime(), weather.timezone)}–{fmtTime(st.sunset.getTime(), weather.timezone)}</span></span>}
               </span>
             </div>
           )}
@@ -131,7 +149,7 @@ export function TodayView() {
                   <span className="wx-name">{fmtDate(d.date, { weekday: 'short' })}</span>
                   <span className="wx-icon" aria-hidden="true">{c?.[1]}</span>
                   <span className="tabular"><b>{cToF(d.tMaxC).toFixed(0)}°</b> <span className="muted">{cToF(d.tMinC).toFixed(0)}°</span></span>
-                  <span className="wx-rain tabular">{(d.precipProb ?? 0) >= 30 ? `${d.precipProb}%` : ' '}</span>
+                  <span className="wx-rain tabular">{(d.precipProb ?? 0) >= 30 ? `${d.precipProb}%` : '\u00A0'}</span>
                 </span>
               );
             })}
@@ -139,25 +157,29 @@ export function TodayView() {
         )}
       </section>
 
-      <SeasonStrip todayIso={todayIso} />
+      <div className="today-strips">
+        <SeasonStrip todayIso={todayIso} />
+        <SetupBanner />
+      </div>
 
       <div className="today-layout">
         <div className="agenda">
           {weatherError && !liveWeather && (
-            <section className="card row gap wrap">
-              <Status tone="warning">Couldn’t load the weather ({weatherError}). Frost, heat, watering and disease alerts are paused; the tasks below still apply.</Status>
+            <section className="section row gap wrap">
+              <Status tone="warning">Couldn’t load the weather ({weatherError}). Frost, heat, watering and disease alerts are paused; tasks below still apply.</Status>
               <button className="small" onClick={refreshWeather}>Try again</button>
             </section>
           )}
-          <SetupCard />
           {err && <Status tone="critical">{err}</Status>}
           {GROUPS.map((g) => {
             const list = visible.filter((i) => g.match(i.priority));
             if (!list.length) return null;
             return (
-              <section key={g.label} className="card">
-                <h3>{g.label} <span className="count-pill">{list.length}</span></h3>
-                <ul className="agenda-list">
+              <section key={g.label} className="section">
+                <div className="section-head">
+                  <h3>{g.label} <span className="count-muted tabular">{list.length}</span></h3>
+                </div>
+                <ul className="agenda-list hairline-list">
                   {groupRows(list).map((row) =>
                     row.kind === 'harvest' ? (
                       <HarvestGroup key={`h-${row.bedId}`} bedId={row.bedId} items={row.items} onHarvest={onHarvest} onOpenBed={() => openBed(row.bedId)} onMark={(k, d) => mark(row.items.map((i) => i.id), k, `Ready to pick in ${garden.beds.find((b) => b.id === row.bedId)?.name ?? 'a bed'}`, d)} />
@@ -183,9 +205,8 @@ export function TodayView() {
         </div>
 
         <aside className="side-col">
-          <SensorCard {...sensors} />
+          <BedsAndSensors weather={weather} sensorValues={sensors.values} sensorError={sensors.error} sensorLoaded={sensors.loaded} />
           <SeedlingsCard />
-          <BedCards weather={weather} />
           <ComingUp tasks={upcoming} onOpen={() => setTab('plan')} />
         </aside>
       </div>
@@ -194,15 +215,15 @@ export function TodayView() {
 }
 
 /**
- * Frost dates and how much of the coming season is planned: something to look at on a day with nothing to do.
- * Frost dates drive every planting date, so ones that weren't worked out for this place are flagged here,
- * next to the dates themselves, with the button that estimates them.
+ * Compact 1-line hairline summary of the next frost date and season plan coverage.
+ * Expands automatically only when frost dates are stale and need estimation.
  */
 function SeasonStrip({ todayIso }: { todayIso: string }) {
   const { garden, setTab, setSelectedBedId, setUrlSeason } = useGarden();
   const frost = useFrostEstimate();
   const stale = frostDatesStale(garden.site);
   const frosts = nextFrosts(garden.site, todayIso);
+  const nextFrost = frosts[0];
   const cov = planCoverage(garden, todayIso);
   const unplanned = cov ? cov.beds - cov.bedsPlanned : 0;
   const plan = () => {
@@ -211,33 +232,44 @@ function SeasonStrip({ todayIso }: { todayIso: string }) {
     setUrlSeason(cov.year);
     setTab('beds');
   };
+  const frostTitle = frosts.map((f) => `${f.kind === 'first' ? 'First' : 'Last'} frost ~${fmtDate(f.date)} (${inWords(f.days)})`).join(' · ');
   return (
-    <section className="season-strip card" aria-label="The season">
-      <ul className="strip-frosts">
-        {frosts.map((f) => (
-          <li key={f.kind} title="The typical date for your location (the forecast check on Today covers late surprises)">
-            <Icon name="frost" size={16} />
-            <span><b>{f.kind === 'first' ? 'First frost' : 'Last frost'}</b> <span className="muted">~{fmtDate(f.date)}</span> · <span className="tabular">{inWords(f.days)}</span></span>
-          </li>
-        ))}
-      </ul>
-      {cov && (
-        <div className="strip-plan">
-          <Icon name="plan" size={16} />
-          {cov.plantings === 0 ? (
-            <span>Nothing planned for <b>{cov.year}</b> yet.</span>
-          ) : (
-            <span><b>{cov.year}</b>: <span className="tabular">{cov.plantings}</span> planting{cov.plantings === 1 ? '' : 's'} in <span className="tabular">{cov.bedsPlanned}</span> of <span className="tabular">{cov.beds}</span> bed{cov.beds === 1 ? '' : 's'}{unplanned === 0 ? ' · every bed has a plan' : ''}</span>
+    <section className="season-bar" aria-label="The season">
+      <div className="season-bar-row">
+        <span className="season-bar-text small" title={frostTitle}>
+          {nextFrost && (
+            <>
+              <span className="season-bar-item">
+                <b>{nextFrost.kind === 'first' ? 'First frost' : 'Last frost'}</b> ~{fmtDate(nextFrost.date)} <span className="muted tabular">({shortSpan(nextFrost.days)})</span>
+              </span>
+              {frosts[1] && (
+                <span className="season-bar-second muted"> · {frosts[1].kind === 'first' ? 'First' : 'Last'} ~{fmtDate(frosts[1].date)}</span>
+              )}
+            </>
           )}
-          {unplanned > 0 && <button className="small" onClick={plan}>{cov.plantings === 0 ? 'Start planning' : `Plan the other ${countWord(unplanned)}`}</button>}
-        </div>
-      )}
+          {cov && (
+            <>
+              {nextFrost && <span className="muted"> · </span>}
+              {cov.plantings === 0 ? (
+                <span><b>{cov.year}</b>: nothing planned</span>
+              ) : (
+                <span><b>{cov.year}</b>: <span className="tabular">{cov.plantings}</span><span className="season-bar-word"> planting{cov.plantings === 1 ? '' : 's'}</span> in <span className="tabular">{cov.bedsPlanned}/{cov.beds}</span> bed{cov.beds === 1 ? '' : 's'}</span>
+              )}
+            </>
+          )}
+        </span>
+        {cov && unplanned > 0 && (
+          <button className="link small season-bar-cta" onClick={plan}>
+            {cov.plantings === 0 ? 'Plan' : 'Plan'} →
+          </button>
+        )}
+      </div>
       {frost.msg ? (
         <div className="strip-frostcheck"><Status tone={frost.msg.tone}>{frost.msg.tone === 'good' ? 'Frost dates updated. ' : ''}{frost.msg.text}</Status></div>
       ) : stale ? (
         <div className="strip-frostcheck">
-          <Status tone="warning">These frost dates weren’t worked out for your location, and every planting date depends on them.</Status>
-          <button className="small primary" disabled={frost.busy} onClick={() => frost.run(garden.site.lat, garden.site.lon)}>{frost.busy ? 'Reading 10 years of local weather…' : 'Estimate from local weather'}</button>
+          <Status tone="warning">Frost dates aren’t set for this location yet.</Status>
+          <button className="small primary" disabled={frost.busy} onClick={() => frost.run(garden.site.lat, garden.site.lon)}>{frost.busy ? 'Reading 10 years of weather…' : 'Estimate from local weather'}</button>
         </div>
       ) : null}
     </section>
@@ -248,15 +280,18 @@ function SeasonStrip({ todayIso }: { todayIso: string }) {
 function NextInPlan({ steps, onOpen }: { steps: PlanStep[]; onOpen: () => void }) {
   if (!steps.length) return null;
   return (
-    <section className="card next-plan">
-      <h3>Next in the plan</h3>
-      <ul className="coming-list">
+    <section className="section next-plan">
+      <div className="section-head">
+        <h3>Next in the plan</h3>
+        <button className="link small" onClick={onOpen}>Full plan</button>
+      </div>
+      <ul className="coming-list hairline-list">
         {steps.map((st) => (
           <li key={`${st.date}|${st.kind}`}>
             <button className="link-row" onClick={onOpen} title="Open the plan">
               <PlantIcon id={st.plantIds[0]} />
               <span className="grow">{st.label}{st.count > 1 ? <span className="muted"> · {st.count} sq</span> : null}</span>
-              <span className="next-when small"><span className="tabular">{fmtDate(st.date)}</span> <span className="muted">· {inWords(st.days)}</span></span>
+              <span className="next-when small"><span className="tabular">{fmtDate(st.date)}</span> <span className="muted">· {shortSpan(st.days)}</span></span>
             </button>
           </li>
         ))}
@@ -265,66 +300,76 @@ function NextInPlan({ steps, onOpen }: { steps: PlanStep[]; onOpen: () => void }
   );
 }
 
-/** Until the yard is set up, the most useful thing on Today is the next setup step. */
-function SetupCard() {
+/** Slim 1-line setup banner; opens Site & sun directly or expands to reveal all 5 steps. */
+function SetupBanner() {
   const { garden, openSiteStep } = useGarden();
+  const [expanded, setExpanded] = useState(false);
   const steps = setupSteps(garden);
   const done = steps.filter((s) => s.done).length;
   const sample = hasSampleData(garden);
   if (done === steps.length && !sample) return null;
   const next = steps.find((s) => s.id === firstOpenStep(steps))!;
   return (
-    <section className="card setup-card">
-      <div className="card-head">
-        <h3>{sample ? 'You’re looking at a sample garden' : 'Finish setting up your yard'}</h3>
-        <span className="muted small tabular">{done} of {steps.length} steps</span>
-      </div>
-      <ol className="setup-dots" aria-label="Setup steps">
-        {steps.map((s) => (
-          <li key={s.id} className={s.done ? 'done' : s.id === next.id ? 'next' : ''}>
-            <button onClick={() => openSiteStep(s.id)}>
-              <span className="dot" aria-hidden="true">{s.done ? <Icon name="check" size={12} /> : null}</span>
-              <span>{s.title}</span>
-            </button>
-          </li>
-        ))}
-      </ol>
-      <p className="small muted">
-        {sample
-          ? 'Its beds, trees and journal are examples. Find your own address on the aerial photo, trace the lot, and Jardin works out where the sun falls.'
-          : next.id === 'beds'
-            ? 'Your sun map is ready. Next, place a bed where it gets enough light for what you want to grow.'
-            : 'Jardin needs your lot, trees and buildings to know where the sun and shade fall.'}
-      </p>
-      <div className="row gap wrap">
-        <button className="primary with-icon" onClick={() => openSiteStep(sample ? 'yard' : next.id)}>
-          {sample ? 'Set up my yard' : `Next: ${next.title}`} <Icon name="arrow" size={16} />
+    <section className={`setup-banner ${expanded ? 'open' : ''}`} aria-label="Yard setup">
+      <div className="setup-banner-row">
+        <button className="setup-banner-main" onClick={() => openSiteStep(sample ? 'yard' : next.id)}>
+          <span className="setup-banner-label">
+            <b>{sample ? 'Sample garden' : 'Finish setup'}</b>
+            <span className="muted"> · {sample ? 'Set up my yard' : `Next: ${next.title}`} </span>
+            <span className="muted tabular">({done}/{steps.length})</span>
+          </span>
+          <Icon name="arrow" size={15} />
+        </button>
+        <button
+          type="button"
+          className="link small setup-banner-toggle"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((v) => !v)}
+        >
+          {expanded ? 'Hide' : 'Steps'}
         </button>
       </div>
+      {expanded && (
+        <ol className="setup-dots" aria-label="Setup steps">
+          {steps.map((s) => (
+            <li key={s.id} className={s.done ? 'done' : s.id === next.id ? 'next' : ''}>
+              <button onClick={() => openSiteStep(s.id)}>
+                <span className="dot" aria-hidden="true">{s.done ? <Icon name="check" size={12} /> : null}</span>
+                <span>{s.title}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      )}
     </section>
   );
 }
 
-
 type OnMark = (kind: AgendaMark['kind'], days?: number) => void;
 
-/** Done / Snooze / Not this year, in place of a bare Dismiss. `canDone` is off where the item has its own way to finish (Mark planted, Sown today…). */
-function MarkActions({ onMark, canDone = true }: { onMark: OnMark; canDone?: boolean }) {
-  const [snoozing, setSnoozing] = useState(false);
-  return (
-    <>
-      {canDone && <button className="small link" onClick={() => onMark('done')} title="Hide this for today (a one-off job: for good)">Done</button>}
-      {snoozing ? (
-        <span className="snooze-choices row gap">
-          <button className="small link" onClick={() => setSnoozing(false)} aria-label="Cancel snooze">✕</button>
-          {SNOOZE_CHOICES.map((c) => <button key={c.days} className="small chip" onClick={() => onMark('snooze', c.days)}>{c.label}</button>)}
-        </span>
-      ) : (
-        <button className="small link" onClick={() => setSnoozing(true)} title="Hide this until later">Snooze…</button>
-      )}
-      <button className="small link" onClick={() => onMark('skip')} title="Hide this until next year (a one-off job: for good)">Not this year</button>
-    </>
-  );
+function buildOverflowItems({
+  bedId,
+  onOpenBed,
+  onMark,
+  includeDone,
+}: {
+  bedId?: string;
+  onOpenBed?: () => void;
+  onMark: OnMark;
+  includeDone: boolean;
+}): ActionMenuEntry[] {
+  const items: ActionMenuEntry[] = [];
+  if (bedId && onOpenBed) items.push({ id: 'open-bed', label: 'Open bed', onSelect: onOpenBed });
+  if (includeDone) items.push({ id: 'done', label: 'Done', onSelect: () => onMark('done'), title: 'Hide this for today' });
+  items.push({
+    kind: 'chips',
+    id: 'snooze',
+    label: 'Snooze',
+    choices: SNOOZE_CHOICES.map((c) => ({ id: `snooze-${c.days}`, label: c.label, onSelect: () => onMark('snooze', c.days) })),
+  });
+  items.push({ kind: 'divider', id: 'div-skip' });
+  items.push({ id: 'skip', label: 'Not this year', onSelect: () => onMark('skip'), title: 'Hide this until next year' });
+  return items;
 }
 
 /**
@@ -354,19 +399,23 @@ function HarvestGroup({ bedId, items, onHarvest, onOpenBed, onMark }: {
   const { garden } = useGarden();
   const bed = garden.beds.find((b) => b.id === bedId);
   const [leaving, leave] = useCheckOff();
+  const menuItems = buildOverflowItems({
+    bedId,
+    onOpenBed,
+    onMark: (k, d) => leave(() => onMark(k, d)),
+    includeDone: true,
+  });
   return (
     <li className={`agenda-item c-harvest ${leaving ? 'leaving' : ''}`}>
       <span className="agenda-icon" aria-hidden="true">🧺</span>
       <div className="grow">
-        <div className="agenda-title">Ready to pick in {bed?.name ?? 'a bed'}</div>
-        <div className="muted small">Regular picking keeps plants producing. Log what you take to track yields.</div>
+        <div className="agenda-head">
+          <div className="agenda-title grow">Ready to pick in {bed?.name ?? 'a bed'}</div>
+          <ActionMenu label={`More actions for Ready to pick in ${bed?.name ?? 'bed'}`} items={menuItems} />
+        </div>
         <ul className="harvest-list">
           {items.map((it) => <HarvestLine key={it.id} it={it} onHarvest={onHarvest} />)}
         </ul>
-        <div className="row gap wrap agenda-actions">
-          <button className="small link" onClick={onOpenBed}>Open bed</button>
-          <MarkActions onMark={(k, d) => leave(() => onMark(k, d))} />
-        </div>
       </div>
     </li>
   );
@@ -412,31 +461,45 @@ function AgendaRow({ it, busy, server, onMark, onWater, onPlanted, onSown, onHar
   const [open, setOpen] = useState(false);
   const [leaving, leave] = useCheckOff();
   const a = it.action;
+  const detail = conciseDetail(it.detail);
+  const hasDedicatedPrimary = a?.kind === 'water' || a?.kind === 'planted' || a?.kind === 'sown-indoors' || a?.kind === 'harvest' || a?.kind === 'log';
+  const menuItems = buildOverflowItems({
+    bedId: it.bedId,
+    onOpenBed: it.bedId ? () => onOpenBed(it.bedId!) : undefined,
+    onMark: (k, d) => leave(() => onMark(k, d)),
+    includeDone: a?.kind === 'water' || a?.kind === 'harvest',
+  });
   return (
     <li className={`agenda-item p${it.priority} c-${it.category} ${leaving ? 'leaving' : ''}`}>
       {it.plantId ? <PlantIcon className="agenda-icon" id={it.plantId} /> : <span className="agenda-icon" aria-hidden="true">{it.icon}</span>}
       <div className="grow">
-        <div className="agenda-title">{it.priority === 0 && <Status tone="critical">Urgent</Status>}{it.title}</div>
-        {it.detail && <div className="muted small">{it.detail}</div>}
-        <div className="row gap wrap agenda-actions">
-          {a?.kind === 'water' && <button className="primary small" disabled={!server || busy} onClick={() => onWater(a.bedId, a.minutes)}>{busy ? 'Starting…' : `Water ${a.minutes} min`}</button>}
-          {a?.kind === 'planted' && <button className="primary small" onClick={() => leave(() => onPlanted(a.plantingIds))}>Mark planted</button>}
-          {a?.kind === 'sown-indoors' && <button className="primary small" onClick={() => leave(() => onSown(a.plantingIds))}>Sown today</button>}
-          {a?.kind === 'harvest' && (logged ? <Status tone="good">Logged</Status> : !open ? (
-            <button className="small" onClick={() => setOpen(true)}>Log harvest…</button>
-          ) : (
-            <span className="row gap">
-              <NumberInput value={qty} min={0} step={0.25} onChange={setQty} />
-              <select value={unit} onChange={(e) => setUnit(e.target.value as typeof unit)} aria-label="Unit">
-                {(['lb', 'oz', 'kg', 'g', 'count', 'bunch'] as const).map((u) => <option key={u}>{u}</option>)}
-              </select>
-              <button className="small primary" onClick={() => { onHarvest(a.plantingId, a.bedId, qty, unit); setLogged(true); }}>Save</button>
-            </span>
-          ))}
-          {a?.kind === 'log' && <button className="small" onClick={() => leave(() => onLog(a))}>Done</button>}
-          {it.bedId && <button className="small link" onClick={() => onOpenBed(it.bedId!)}>Open bed</button>}
-          <MarkActions onMark={(k, d) => leave(() => onMark(k, d))} canDone={a?.kind !== 'planted' && a?.kind !== 'sown-indoors' && a?.kind !== 'log'} />
+        <div className="agenda-row-main">
+          <div className="grow">
+            <div className="agenda-title">{it.priority === 0 && <Status tone="critical">Urgent</Status>}{it.title}</div>
+            {detail && <div className="muted small">{detail}</div>}
+          </div>
+          <div className="agenda-cta">
+            {a?.kind === 'water' && <button className="primary small" disabled={!server || busy} onClick={() => onWater(a.bedId, a.minutes)}>{busy ? 'Starting…' : `Water ${a.minutes} min`}</button>}
+            {a?.kind === 'planted' && <button className="primary small" onClick={() => leave(() => onPlanted(a.plantingIds))}>Mark planted</button>}
+            {a?.kind === 'sown-indoors' && <button className="primary small" onClick={() => leave(() => onSown(a.plantingIds))}>Sown today</button>}
+            {a?.kind === 'harvest' && (logged ? <Status tone="good">Logged</Status> : !open ? (
+              <button className="small" onClick={() => setOpen(true)}>Log…</button>
+            ) : null)}
+            {a?.kind === 'log' && <button className="small" onClick={() => leave(() => onLog(a))}>Done</button>}
+            {!hasDedicatedPrimary && <button className="small" onClick={() => leave(() => onMark('done'))}>Done</button>}
+            <ActionMenu label={`More actions for ${it.title}`} items={menuItems} />
+          </div>
         </div>
+        {a?.kind === 'harvest' && open && !logged && (
+          <div className="row gap wrap agenda-inline-form">
+            <NumberInput value={qty} min={0} step={0.25} onChange={setQty} />
+            <select value={unit} onChange={(e) => setUnit(e.target.value as typeof unit)} aria-label="Unit">
+              {(['lb', 'oz', 'kg', 'g', 'count', 'bunch'] as const).map((u) => <option key={u}>{u}</option>)}
+            </select>
+            <button className="small primary" onClick={() => { onHarvest(a.plantingId, a.bedId, qty, unit); setLogged(true); }}>Save</button>
+            <button className="small link" onClick={() => setOpen(false)}>Cancel</button>
+          </div>
+        )}
       </div>
     </li>
   );
@@ -450,36 +513,76 @@ function ComingUp({ tasks, onOpen }: { tasks: Task[]; onOpen: () => void }) {
     if (!byDay.has(t.date)) byDay.set(t.date, []);
     byDay.get(t.date)!.push(t);
   }
+  const body = [...byDay].map(([date, list]) => (
+    <div key={date} className="coming-day">
+      <div className="small coming-date">{fmtDate(date, { weekday: 'short', month: 'short', day: 'numeric' })}</div>
+      <ul className="coming-list">
+        {list.map((t) => (
+          <li key={`${t.kind}|${t.bedId}|${t.plantId}`}>
+            <button className="link-row" onClick={onOpen} title="Open the plan">
+              <PlantIcon id={t.plantId} />
+              <span className="grow">{t.kind === 'harvest' ? `Harvest opens: ${t.title.replace(/^Harvest /, '')}` : t.title}{t.plantingIds.length > 1 ? <span className="muted"> · {t.plantingIds.length} sq</span> : null}</span>
+              <span className="muted small">{TASK_LABEL[t.kind]}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  ));
+  if (tasks.length > 2) {
+    return (
+      <details className="hairline-disclosure coming-up">
+        <summary>
+          <span>Coming up</span>
+          <span className="muted small tabular">Next 2 weeks · {tasks.length} tasks</span>
+        </summary>
+        <div className="hd-body">{body}</div>
+      </details>
+    );
+  }
   return (
-    <section className="card coming-up">
-      <h3>Coming up</h3>
-      <p className="muted small">The next two weeks, after what’s on the list today.</p>
-      {[...byDay].map(([date, list]) => (
-        <div key={date} className="coming-day">
-          <div className="small coming-date">{fmtDate(date, { weekday: 'short', month: 'short', day: 'numeric' })}</div>
-          <ul className="coming-list">
-            {list.map((t) => (
-              <li key={`${t.kind}|${t.bedId}|${t.plantId}`}>
-                <button className="link-row" onClick={onOpen} title="Open the plan">
-                  <PlantIcon id={t.plantId} />
-                  <span className="grow">{t.kind === 'harvest' ? `Harvest window opens: ${t.title.replace(/^Harvest /, '')}` : t.title}{t.plantingIds.length > 1 ? <span className="muted"> · {t.plantingIds.length} sq</span> : null}</span>
-                  <span className={`task-kind k-${t.kind}`}>{TASK_LABEL[t.kind]}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
+    <section className="section coming-up">
+      <div className="section-head"><h3>Coming up</h3></div>
+      {body}
     </section>
   );
 }
 
-function BedCards({ weather }: { weather: WeatherBundle }) {
-  const { garden, irrigation, readings, setSelectedBedId, setTab, openSiteStep } = useGarden();
-  if (!garden.beds.length) {
+/** Unified Beds & sensors hairline section: folds each bed's linked moisture sensor into its bed row to eliminate duplication. */
+function BedsAndSensors({
+  weather,
+  sensorValues,
+  sensorError,
+  sensorLoaded,
+}: {
+  weather: WeatherBundle;
+  sensorValues: Record<string, SensorReading>;
+  sensorError: string | null;
+  sensorLoaded: boolean;
+}) {
+  const { garden, irrigation, readings, server, setSelectedBedId, setTab, openSiteStep } = useGarden();
+  const linked = garden.sensors ?? [];
+  const nowTs = Date.now();
+  const judge = sensorLoaded && !sensorError;
+  const noReadings = !!sensorError && linked.length > 0 && sensorEntityIds(linked).every((id) => sensorValues[id]?.value == null);
+
+  // Map each linked sensor to its matching bed (by moisture entity) so soil probes aren't repeated in two boxes.
+  const usedSensorIds = new Set<string>();
+  const bedSensorMap = new Map<string, LinkedSensor>();
+  for (const bed of garden.beds) {
+    if (!bed.irrigation.moistureEntity) continue;
+    const match = linked.find((s) => s.moisture === bed.irrigation.moistureEntity);
+    if (match) {
+      bedSensorMap.set(bed.id, match);
+      usedSensorIds.add(match.id);
+    }
+  }
+  const extraSensors = linked.filter((s) => !usedSensorIds.has(s.id));
+
+  if (!garden.beds.length && !linked.length) {
     return (
-      <section className="card">
-        <h3>Your beds</h3>
+      <section className="section">
+        <div className="section-head"><h3>Beds</h3></div>
         <p className="small muted">No beds yet. Once you add one, its crops and soil water show here.</p>
         <div className="row gap wrap">
           <button onClick={() => openSiteStep('beds')}>Find a sunny spot</button>
@@ -488,44 +591,113 @@ function BedCards({ weather }: { weather: WeatherBundle }) {
       </section>
     );
   }
+
   const now = parseIso(weather.today);
   const withCrops = garden.beds.map((bed) => {
     const occ = occupancyAt(bed, garden.site, now);
     return { bed, occ, growing: [...new Set(occ.filter(Boolean).map((id) => bed.plantings.find((p) => p.id === id)!.plantId))] };
   });
-  const empty = withCrops.filter((x) => !x.growing.length);
+  const activeBeds = withCrops.filter((x) => x.growing.length > 0);
+  const emptyBeds = withCrops.filter((x) => x.growing.length === 0);
+
   return (
-    <>
-      <h2 className="side-title">Beds</h2>
-      {withCrops.filter((x) => x.growing.length).map(({ bed, occ, growing }) => {
-        const ev = evaluateBed(bed, weather, irrigation?.events ?? [], readings[bed.id]);
-        const day = ev.sim.days.find((d) => d.date === weather.today);
-        // No weather → no model day; fall back to the live sensor, else show no meter rather than "0%".
-        const avail = day?.available ?? (ev.sensorFraction != null ? Math.min(1, ev.sensorFraction) : null);
-        return (
-          <button key={bed.id} className="card bed-card" onClick={() => { setSelectedBedId(bed.id); setTab('beds'); }}>
-            <div className="row between"><b>{bed.name}</b><span className="muted small tabular">{bed.widthFt}×{bed.lengthFt} ft · {occ.filter(Boolean).length}/{occ.length} sq in use</span></div>
-            <div className="bed-card-icons" aria-label="Growing now">{growing.map((id) => <span key={id} title={PLANT_BY_ID[id].name}><PlantIcon id={id} /></span>)}</div>
-            {avail != null && (
-              <>
-                <div className="row between small"><span>Soil water</span><span className="tabular">{Math.round(avail * 100)}%{ev.sensorFraction != null ? ' · sensor' : ''}</span></div>
-                <Meter value={avail} tone={avail < 0.5 ? 'critical' : avail < 0.65 ? 'warning' : 'good'} label={`${bed.name} soil water`} />
-              </>
-            )}
-          </button>
-        );
-      })}
-      {empty.length > 0 && (
-        <section className="card empty-beds">
-          <span className="muted small">{empty.length === garden.beds.length ? 'Nothing in the ground right now' : 'Empty right now'}</span>
-          <div className="chips">
-            {empty.map(({ bed }) => (
-              <button key={bed.id} className="chip" onClick={() => { setSelectedBedId(bed.id); setTab('beds'); }}>{bed.name} <span className="muted">{bed.widthFt}×{bed.lengthFt}</span></button>
-            ))}
-          </div>
-        </section>
-      )}
-    </>
+    <section className="section beds-sensors">
+      <div className="section-head">
+        <h3>{linked.length > 0 ? 'Beds & sensors' : 'Beds'}</h3>
+        {(server || linked.length > 0) && <button className="link small" onClick={() => setTab('settings')}>Manage</button>}
+      </div>
+      {sensorError && <Status tone="warning">Couldn’t read Home Assistant: {sensorError}</Status>}
+      {noReadings && <p className="muted small">{linked.length} linked sensor{linked.length > 1 ? 's' : ''} will show once Home Assistant answers.</p>}
+
+      <ul className="hairline-list bs-list">
+        {activeBeds.map(({ bed, occ, growing }) => {
+          const ev = evaluateBed(bed, weather, irrigation?.events ?? [], readings[bed.id]);
+          const day = ev.sim.days.find((d) => d.date === weather.today);
+          const avail = day?.available ?? (ev.sensorFraction != null ? Math.min(1, ev.sensorFraction) : null);
+          const refill = ev.sim.taw > 0 ? 1 - ev.sim.raw / ev.sim.taw : undefined;
+          const tone = ev.rec.action === 'water-now' ? 'critical' : ev.rec.action === 'water-soon' ? 'warning' : ev.rec.action === 'rain-expected' ? 'info' : 'good';
+          const linkedSensor = bedSensorMap.get(bed.id);
+          const sd = linkedSensor && !noReadings ? describeLinkedSensor(garden, linkedSensor, sensorValues, judge, nowTs) : null;
+          return (
+            <li key={bed.id} className="bs-row">
+              <button className="bs-bed-btn" onClick={() => { setSelectedBedId(bed.id); setTab('beds'); }}>
+                <div className="row between gap">
+                  <span><b>{bed.name}</b> <span className="muted small tabular">{bed.widthFt}×{bed.lengthFt} · {occ.filter(Boolean).length}/{occ.length}</span></span>
+                  {avail != null && (
+                    <span className="small tabular">
+                      <b>{Math.round(avail * 100)}%</b>
+                      {sd?.moistureText ? <span className={`muted ${sd.moistureStale ? 'sn-stale' : ''}`}> · probe {sd.moistureText}</span> : ev.sensorFraction != null ? <span className="muted"> · sensor</span> : null}
+                    </span>
+                  )}
+                </div>
+                <div className="bs-bed-meta">
+                  <span className="bed-card-icons" aria-label="Growing now">{growing.map((id) => <span key={id} title={PLANT_BY_ID[id].name}><PlantIcon id={id} /></span>)}</span>
+                  {avail != null && (
+                    <span className="bs-meter-wrap">
+                      <Meter value={avail} tone={tone} refMark={refill} label={`${bed.name} soil water`} />
+                    </span>
+                  )}
+                </div>
+              </button>
+              {sd && sd.problems.length > 0 && (
+                <div className="sn-problem small">
+                  {sd.problems.map((p) => <span key={p.id} className="block">{p.text}</span>)}
+                  <button className="link small" onClick={() => setTab('settings')}>Check in Settings</button>
+                </div>
+              )}
+            </li>
+          );
+        })}
+
+        {emptyBeds.map(({ bed }) => {
+          const linkedSensor = bedSensorMap.get(bed.id);
+          const sd = linkedSensor && !noReadings ? describeLinkedSensor(garden, linkedSensor, sensorValues, judge, nowTs) : null;
+          return (
+            <li key={bed.id} className="bs-row bs-empty-row">
+              <button className="bs-bed-btn" onClick={() => { setSelectedBedId(bed.id); setTab('beds'); }}>
+                <div className="row between gap">
+                  <span><b>{bed.name}</b> <span className="muted small tabular">{bed.widthFt}×{bed.lengthFt} · empty</span></span>
+                  {sd?.moistureText && (
+                    <span className={`small tabular muted ${sd.moistureStale ? 'sn-stale' : ''}`}>probe {sd.moistureText}</span>
+                  )}
+                </div>
+              </button>
+              {sd && sd.problems.length > 0 && (
+                <div className="sn-problem small">
+                  {sd.problems.map((p) => <span key={p.id} className="block">{p.text}</span>)}
+                  <button className="link small" onClick={() => setTab('settings')}>Check in Settings</button>
+                </div>
+              )}
+            </li>
+          );
+        })}
+
+        {!noReadings && extraSensors.map((s) => {
+          const sd = describeLinkedSensor(garden, s, sensorValues, judge, nowTs);
+          const vals = [
+            sd.moistureText && { k: 'm', text: sd.moistureText, stale: sd.moistureStale },
+            sd.tempText && { k: 't', text: sd.tempText, stale: sd.tempStale },
+            sd.humidityText && { k: 'h', text: sd.humidityText, stale: sd.humidityStale },
+          ].filter(Boolean) as { k: string; text: string; stale: boolean }[];
+          return (
+            <li key={s.id} className={`bs-row bs-sensor-row ${sd.dry ? 'dry' : ''}`}>
+              <div className="row between gap">
+                <span className="sn-name small">{s.name}</span>
+                <span className="sn-vals tabular small">
+                  {vals.map((v) => <span key={v.k} className={v.stale ? 'sn-stale' : undefined}>{v.text}</span>)}
+                </span>
+              </div>
+              {sd.problems.length > 0 && (
+                <div className="sn-problem small">
+                  {sd.problems.map((p) => <span key={p.id} className="block">{p.text}</span>)}
+                  <button className="link small" onClick={() => setTab('settings')}>Check in Settings</button>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
@@ -540,7 +712,7 @@ function QuickLog({ date }: { date: string }) {
   const [open, setOpen] = useState(false);
   const recent = [...garden.journal].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 4);
   return (
-    <section className={`card quicknote ${open ? 'open' : 'idle'}`} aria-label="Quick note"
+    <section className={`section quicknote ${open ? 'open' : 'idle'}`} aria-label="Quick note"
       onFocus={() => setOpen(true)}
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null) && !text.trim()) setOpen(false); }}>
       <form className="quicklog" onSubmit={(e) => {
@@ -549,7 +721,7 @@ function QuickLog({ date }: { date: string }) {
         update((g) => ({ ...g, journal: [...g.journal, { id: uid('j'), date, kind, bedId: bedId || undefined, text: text.trim() }] }));
         setText('');
       }}>
-        <input value={text} onChange={(e) => setText(e.target.value)} placeholder={open ? 'Aphids on kale, ladybugs arrived, mulched paths…' : '+ Jot a garden note, sighting or amendment…'} aria-label="Quick note" />
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder={open ? 'Aphids on kale, ladybugs arrived, mulched paths…' : '+ Jot a garden note…'} aria-label="Quick note" />
         {open && (
           <>
             <select value={kind} onChange={(e) => { const k = e.target.value as JournalEntry['kind']; saveLastKind(k); setKind(k); }} aria-label="Entry type">
