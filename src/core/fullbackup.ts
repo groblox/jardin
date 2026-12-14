@@ -33,7 +33,7 @@ export function referencedPhotoIds(garden: unknown): string[] {
 // makes a new Garden field a compile error here until it is listed (or deliberately left out).
 const EXPORTED: Record<Exclude<keyof Garden, 'notify'>, true> = {
   version: true, setup: true, site: true, beds: true, journal: true, seeds: true,
-  sensors: true, agendaMarks: true, household: true, updatedAt: true,
+  sensors: true, probeDryBelow: true, agendaMarks: true, household: true, updatedAt: true,
 };
 
 /** The garden as it goes into a backup file: everything but the notification settings. */

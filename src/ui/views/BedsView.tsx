@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useLayoutEffect, useMemo, useRef, useState, 
 import type { Bed, BedPlanting, Garden, JournalEntry, NutrientLevel, Site, SoilType } from '../../core/types.ts';
 import { useGarden, useSeasonLink } from '../store.tsx';
 import { PLANTS, PLANT_BY_ID, type PlantType } from '../../core/plants.ts';
+import { getPlantGuide } from '../../core/plantguide.ts';
 import { bedSummary, bedWarnings, plantCount, plantingsOutside, warningLines } from '../../core/bed.ts';
 import { germText, howOf, howOptions, HOW_LABEL, plantingGuide, plantingHow, seedlingWeeks, sowIndoorsDate, startsIndoors, weeksOld, type How } from '../../core/seedstart.ts';
 import { canMoveTo, copySeasonPlan, followOns, nextSuccession, occupancyAt, plantingInterval, plantingWindows, scheduleNear, seasonToShow, sowingOf, squareHistory, squareSequence, cellsOf } from '../../core/succession.ts';
@@ -23,6 +24,7 @@ import { EmptyState, HelpTip, PageHeader, SeasonPicker } from '../components/Pag
 import { Icon } from '../components/Icon.tsx';
 import { Meter } from '../components/Chart.tsx';
 import { PlantIcon, PlantSvgIcon, usePlantCursor } from '../components/PlantIcon.tsx';
+import { PlantGuideDisclosure } from '../components/PlantGuide.tsx';
 
 // Loaded when Auto-fill is opened (8.1).
 const AutofillDialog = lazy(() => import('./Autofill.tsx').then((m) => ({ default: m.AutofillDialog })));
@@ -569,7 +571,14 @@ export function BedsView() {
 
   const bedSun = bed.analysis?.sunHours;
   const q = query.toLowerCase();
-  const filtered = PLANTS.filter((p) => !q || p.name.toLowerCase().includes(q) || p.family.toLowerCase().includes(q)).filter((p) =>
+  const filtered = PLANTS.filter((p) => {
+    if (!q) return true;
+    const g = getPlantGuide(p.id);
+    return p.name.toLowerCase().includes(q)
+      || p.family.toLowerCase().includes(q)
+      || !!g?.botanical.toLowerCase().includes(q)
+      || !!g?.familyCommon.toLowerCase().includes(q);
+  }).filter((p) =>
     filter === 'now' ? nowIds.has(p.id) : filter === 'sun' ? bedSun == null || bedSun >= p.minSunHours : filter === 'cool' || filter === 'warm' ? p.season === filter : true,
   );
   // Shade inside the bed, relative to its sunniest square (a uniformly sunny bed shows plain soil).
@@ -706,6 +715,7 @@ export function BedsView() {
                       : <>No planting window for it with your frost dates. </>}
                     {isTouch ? 'A busy square is queued after its crop.' : 'Drag to fill several; a busy square you click is queued after its crop.'}
                   </p>
+                  <PlantGuideDisclosure plant={brush.plant} hideSun />
                 </HelpTip>
                 <button className="small" onClick={() => setBrush(null)}>Done</button>
               </>
@@ -1425,15 +1435,14 @@ function PlantingPanel({ bed, pl, probes, updateBed, onPlanned, moving, onMove }
         </>
       )}
       {(server || pl.soilSensorEntity) && <SoilSensorField bed={bed} pl={pl} probes={probes} onPlanned={onPlanned} />}
-      {/* Reference facts: worth a look while planning, not every time a square is opened. Clashes and sun
-          shortfalls already show in Checks, so nothing that needs action hides in here. */}
-      <details className="sub-details">
-        <summary className="small">About {plant.name}: sun, soil &amp; companions</summary>
-        <p className="muted small">{plant.family} · {plant.season}-season · {plant.frost} · {plant.feeder} feeder · pH {plant.ph[0]}–{plant.ph[1]} · {plant.minSunHours}–{plant.idealSunHours}h sun</p>
-        {plant.notes && <p className="small">{plant.notes}</p>}
-        <p className="small"><b>Good companions:</b> {plant.companions.map((id) => PLANT_BY_ID[id]?.name ?? id).join(', ') || '—'}</p>
-        <p className="small"><b>Avoid:</b> {plant.avoid.map((id) => PLANT_BY_ID[id]?.name ?? id).join(', ') || '—'}</p>
-      </details>
+      {/* Reference facts: worth a look while planning or standing by the bed, collapsed by default.
+          Clashes and sun shortfalls already show in Checks, so nothing that needs action hides in here. */}
+      <PlantGuideDisclosure
+        plant={plant}
+        summary={`Growing guide`}
+        hideDepth={!pl.plantedOn && how === 'direct'}
+        hideGerm={!pl.plantedOn && how === 'indoors'}
+      />
       <button className="danger" onClick={() => removeWithUndo(scope.length > 1 ? `Deleted ${plant.name} (${fmtDate(iv.start)}) from ${scope.length} ${sqs} in ${bed.name}` : `Deleted ${plant.name} planting (${fmtDate(iv.start)}) from ${bed.name}`, withBed(bed.id, (b) => ({ ...b, plantings: b.plantings.filter((p) => !scopeIds.has(p.id)) })))}>{scope.length > 1 ? `Delete all ${scope.length} ${sqs}` : 'Delete planting'}</button>
     </section>
   );
