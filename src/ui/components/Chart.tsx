@@ -34,7 +34,7 @@ interface Props {
   ariaLabel: string;
 }
 
-const PAD = { l: 44, r: 12, t: 12, b: 26 };
+const PAD = { l: 44, r: 12, t: 20, b: 26 };
 
 function niceTicks(lo: number, hi: number, n = 4): number[] {
   const span = hi - lo || 1;
@@ -157,8 +157,8 @@ export function Chart({ labels, series, height = 200, format = (v) => v.toFixed(
         <svg ref={ref} viewBox={`0 0 ${W} ${H}`} role="img" aria-label={ariaLabel} onPointerMove={onMove} onPointerLeave={() => setHover(null)}>
           {forecastFrom != null && forecastFrom < n && (
             <g>
-              <rect x={PAD.l + forecastFrom * bandW} y={PAD.t} width={(n - forecastFrom) * bandW} height={ih} className="forecast-band" />
-              <text x={PAD.l + forecastFrom * bandW + 4} y={PAD.t + 11} className="axis-label">Forecast</text>
+              <rect x={PAD.l + forecastFrom * bandW} y={PAD.t - 14} width={(n - forecastFrom) * bandW} height={ih + 14} className="forecast-band" />
+              <text x={PAD.l + forecastFrom * bandW + 4} y={PAD.t - 4} className="axis-label">Forecast</text>
             </g>
           )}
           {ticks.map((t) => (
@@ -239,11 +239,30 @@ export function Chart({ labels, series, height = 200, format = (v) => v.toFixed(
   );
 }
 
-export function Meter({ value, max = 1, label, tone = 'accent' }: { value: number; max?: number; label?: string; tone?: 'accent' | 'good' | 'warning' | 'critical' }) {
+export function Meter({
+  value,
+  max = 1,
+  label,
+  tone = 'accent',
+  refMark,
+  refLabel,
+}: {
+  value: number;
+  max?: number;
+  label?: string;
+  tone?: 'accent' | 'good' | 'warning' | 'critical' | 'info';
+  /** Optional threshold tick mark along the bar (0..max). */
+  refMark?: number;
+  refLabel?: string;
+}) {
   const pct = Math.max(0, Math.min(100, (value / max) * 100));
+  const markPct = refMark != null ? Math.max(0, Math.min(100, (refMark / max) * 100)) : null;
   return (
-    <div className="meter" role="meter" aria-valuenow={value} aria-valuemin={0} aria-valuemax={max} aria-label={label}>
-      <div className={`meter-fill tone-${tone}`} style={{ width: `${pct}%` }} />
+    <div className={`meter${markPct != null ? ' meter-has-mark' : ''}`} role="meter" aria-valuenow={value} aria-valuemin={0} aria-valuemax={max} aria-label={label}>
+      <div className="meter-track">
+        <div className={`meter-fill tone-${tone}`} style={{ width: `${pct}%` }} />
+      </div>
+      {markPct != null && <span className="meter-mark" style={{ left: `${markPct}%` }} title={refLabel} aria-hidden="true" />}
     </div>
   );
 }

@@ -30,13 +30,12 @@ const TABS: { id: Tab; label: string; short?: string; icon: IconName; inMore?: b
   { id: 'site', label: 'Site & sun', short: 'Site', icon: 'site', inMore: true },
 ];
 
-// The phone's bottom bar has room for Today · Beds · Water · More; everything else is listed here.
+// The phone's bottom bar has room for Today · Beds · Water · More; Weather lives in the topbar pill.
 const MORE_TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: 'plan', label: 'Plan', icon: 'plan' },
   { id: 'journal', label: 'Journal', icon: 'journal' },
   { id: 'health', label: 'Health', icon: 'health' },
   { id: 'site', label: 'Site & sun', icon: 'site' },
-  { id: 'forecast', label: 'Weather', icon: 'weather' },
   { id: 'settings', label: 'Settings', icon: 'settings' },
 ];
 
@@ -195,9 +194,6 @@ export function App() {
                     <Icon name={m.icon} />
                     <span className="grow">{m.label}</span>
                     {dot && <span className="nav-dot" aria-hidden="true" />}
-                    {m.id === 'forecast' && today && (
-                      <span className="muted small tabular">{wc?.[1]} {cToF(today.tMaxC).toFixed(0)}°/{cToF(today.tMinC).toFixed(0)}°</span>
-                    )}
                   </button>
                 );
               })}
@@ -206,10 +202,17 @@ export function App() {
           </>
         )}
         <div className="topbar-right">
-          <span className="undo">
-            <button className="icon-btn" onClick={undo} disabled={!canUndo} title="Undo (Ctrl+Z)" aria-label="Undo"><Icon name="undo" /></button>
-            <button className="icon-btn" onClick={redo} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><Icon name="redo" /></button>
-          </span>
+          {(canUndo || canRedo) && (
+            <span className="undo">
+              <button className="icon-btn" onClick={undo} disabled={!canUndo} title="Undo (Ctrl+Z)" aria-label="Undo"><Icon name="undo" /></button>
+              <button className="icon-btn" onClick={redo} disabled={!canRedo} title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><Icon name="redo" /></button>
+            </span>
+          )}
+          {saveState !== 'saved' && (
+            <span className={`save-state ${saveState}`} title={server ? 'Saving to the Jardin server' : 'Saving in this browser'} role="status">
+              <span className="save-dot" aria-hidden="true" /> <span className="save-label">{saveLabel}</span>
+            </span>
+          )}
           <button
             className={`wx-chip ${tab === 'forecast' ? 'active' : ''}`}
             onClick={() => setTab('forecast')}
@@ -226,10 +229,7 @@ export function App() {
               </>
             )}
           </button>
-          <span className={`save-state ${saveState}`} title={server ? 'Saved on the Jardin server' : 'Saved in this browser only'} role="status">
-            <span className="save-dot" aria-hidden="true" /> <span className="save-label">{saveLabel}</span>
-          </span>
-          <button className={`icon-btn ${tab === 'settings' ? 'active' : ''}`} onClick={() => setTab('settings')} title="Settings" aria-label="Settings" aria-current={tab === 'settings' ? 'page' : undefined}><Icon name="settings" /></button>
+          <button className={`icon-btn settings-topbar-btn ${tab === 'settings' ? 'active' : ''}`} onClick={() => setTab('settings')} title="Settings" aria-label="Settings" aria-current={tab === 'settings' ? 'page' : undefined}><Icon name="settings" /></button>
         </div>
       </header>
       {conflict && (

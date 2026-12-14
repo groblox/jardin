@@ -67,11 +67,13 @@ export function NumberInput({ value, onChange, onClear, placeholder, step = 1, m
   );
 }
 
-export function Status({ tone, children }: { tone: 'good' | 'warning' | 'serious' | 'critical' | 'info'; children: ReactNode }) {
+export function Status({ tone, quiet, children }: { tone: 'good' | 'warning' | 'serious' | 'critical' | 'info'; quiet?: boolean; children: ReactNode }) {
+  // Suppress noisy decorative green check circles on default healthy states; keep colored icons for actionable / non-default states.
+  const hideIcon = quiet ?? tone === 'good';
   const icon = { good: '✓', warning: '!', serious: '!', critical: '✕', info: 'i' }[tone];
   return (
-    <span className={`status status-${tone}`}>
-      <span className="status-icon" aria-hidden="true">{icon}</span>
+    <span className={`status status-${tone}${hideIcon ? ' status-quiet' : ''}`}>
+      {!hideIcon && <span className="status-icon" aria-hidden="true">{icon}</span>}
       {children}
     </span>
   );

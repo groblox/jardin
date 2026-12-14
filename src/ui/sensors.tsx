@@ -1,6 +1,6 @@
 // Linked Home Assistant sensors: polling their values, the Today card, and the Settings manager.
 import { useEffect, useState } from 'react';
-import type { LinkedSensor } from '../core/types.ts';
+import type { Garden, LinkedSensor } from '../core/types.ts';
 import { DEFAULT_PROBE_DRY_BELOW, agoWords, freshValues, groupSensorEntities, isDry, probeDryBelow, sensorEntityIds, sensorProblem, setDryBelow, setProbeDryBelow, type EntityReading, type SensorProblem } from '../core/sensors.ts';
 import { discoverSoilProbes, plantingProbeIds, probeHolders, type SoilProbe } from '../core/soilprobes.ts';
 import { useGarden } from './store.tsx';
@@ -77,6 +77,52 @@ export function problemText(label: string, p: SensorProblem, now = Date.now()): 
 const fmt = (r: SensorReading | undefined, digits = 0) => (r?.value == null ? '—' : `${r.value.toFixed(digits)}${r.unit === '%' ? '%' : r.unit ? ` ${r.unit}` : ''}`);
 
 const KINDS = [['moisture', 'Soil moisture'], ['temperature', 'Temperature'], ['humidity', 'Humidity']] as const;
+
+export interface SensorDisplay {
+  sensor: LinkedSensor;
+  dry: boolean;
+  moistureText?: string;
+  moistureStale: boolean;
+  tempText?: string;
+  tempStale: boolean;
+  humidityText?: string;
+  humidityStale: boolean;
+  problems: { id: string; label: string; text: string; kind: SensorProblem['kind'] }[];
+}
+
+/** Compute formatted readings & stale/offline warnings for one linked sensor. */
+export function describeLinkedSensor(
+  garden: Garden,
+  s: LinkedSensor,
+  values: Record<string, SensorReading>,
+  judge: boolean,
+  now = Date.now(),
+): SensorDisplay {
+  const holders = probeHolders(garden);
+  const m = s.moisture ? values[s.moisture] : undefined;
+  const rawProblems = judge
+    ? KINDS.flatMap(([k, label]) => {
+        const id = s[k];
+        const p = id ? sensorProblem(values[id], now) : null;
+        return id && p ? [{ id, label, p }] : [];
+      })
+    : [];
+  const bad = (id?: string) => rawProblems.some((x) => x.id === id && x.p.kind !== 'stale');
+  const stale = (id?: string) => rawProblems.some((x) => x.id === id && x.p.kind === 'stale');
+  const level = s.moisture ? (holders.get(s.moisture)?.live ? probeDryBelow(garden, s.moisture) : setDryBelow(garden, s.moisture)) : undefined;
+  const dry = !bad(s.moisture) && !stale(s.moisture) && m?.value != null && level != null && isDry(m.value, level);
+  return {
+    sensor: s,
+    dry,
+    moistureText: s.moisture && !bad(s.moisture) ? fmt(m) : undefined,
+    moistureStale: stale(s.moisture),
+    tempText: s.temperature && !bad(s.temperature) ? fmt(values[s.temperature]) : undefined,
+    tempStale: stale(s.temperature),
+    humidityText: s.humidity && !bad(s.humidity) ? `${fmt(values[s.humidity])} RH` : undefined,
+    humidityStale: stale(s.humidity),
+    problems: rawProblems.map((x) => ({ id: x.id, label: x.label, kind: x.p.kind, text: problemText(x.label, x.p, now) })),
+  };
+}
 
 /** Today: one compact row per linked device. */
 export function SensorCard({ values, error, loaded }: { values: Record<string, SensorReading>; error: string | null; loaded: boolean }) {

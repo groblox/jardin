@@ -7,7 +7,7 @@ import { sampleMap } from '../../core/placement.ts';
 import { fmtTime } from '../format.ts';
 import { rampCss } from '../sunColors.ts';
 import { Field, NumberInput, Status } from '../components/Field.tsx';
-import { Chart, Stat } from '../components/Chart.tsx';
+import { Chart } from '../components/Chart.tsx';
 import { SunPath } from '../components/SunPath.tsx';
 import { fileToDataUrl } from '../image.ts';
 import { polygonArea } from '../../core/lot.ts';
@@ -118,7 +118,7 @@ export function ObstacleEditor({ o, onChange }: { o: Obstacle; onChange: (fn: (o
   );
 }
 
-export function PointInspector({ x, y, onClose }: { x: number; y: number; onClose: () => void }) {
+export function PointInspector({ x, y, onClose, inSheet = false }: { x: number; y: number; onClose: () => void; inSheet?: boolean }) {
   const { garden, sun, weather } = useGarden();
   const site = garden.site;
   const [date, setDate] = useState(isoDate(new Date()));
@@ -149,19 +149,33 @@ export function PointInspector({ x, y, onClose }: { x: number; y: number; onClos
   const MONTHS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
   return (
-    <section className="card inspector">
-      <div className="row between">
-        <h3>Sun at ({x.toFixed(0)}, {y.toFixed(0)}) ft</h3>
-        <button className="link" onClick={onClose} aria-label="Close inspector">✕</button>
-      </div>
+    <section className={inSheet ? 'inspector col gap' : 'section inspector'}>
+      {!inSheet && (
+        <div className="row between">
+          <h3>Sun at ({x.toFixed(0)}, {y.toFixed(0)}) ft</h3>
+          <button className="link" onClick={onClose} aria-label="Close inspector">✕</button>
+        </div>
+      )}
       <div className="row gap wrap">
         <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Inspect date" />
       </div>
-      <div className="stats">
-        <Stat label="Direct sun this day" value={`${data.day.sunHours.toFixed(1)} h`} sub={`of ${data.day.daylightH.toFixed(1)} h daylight`} />
-        <Stat label="Growing-season avg" value={seasonSun != null ? `${seasonSun.toFixed(1)} h` : '…'} sub={cat.label} />
-        <Stat label="Clear-sky DLI" value={data.day.dli.toFixed(0)} sub="mol/m²/day" />
-      </div>
+      <dl className="metric-row metric-row-3">
+        <div className="metric-item">
+          <dt>Direct sun</dt>
+          <dd className="tabular">{data.day.sunHours.toFixed(1)} h</dd>
+          <span className="metric-sub muted">of {data.day.daylightH.toFixed(1)} h</span>
+        </div>
+        <div className="metric-item">
+          <dt>Season avg</dt>
+          <dd className="tabular">{seasonSun != null ? `${seasonSun.toFixed(1)} h` : '…'}</dd>
+          <span className="metric-sub muted">{cat.label}</span>
+        </div>
+        <div className="metric-item">
+          <dt>Clear DLI</dt>
+          <dd className="tabular">{data.day.dli.toFixed(0)}</dd>
+          <span className="metric-sub muted">mol/m²/d</span>
+        </div>
+      </dl>
       {first && (
         <div className="daystrip" aria-label="Sun and shade through the day">
           <div className="daystrip-bar">
@@ -169,10 +183,10 @@ export function PointInspector({ x, y, onClose }: { x: number; y: number; onClos
               <span key={i} style={{ background: rampCss(s.trans * 0.85) }} title={`${fmt(s.t)} — ${s.trans > 0.95 ? 'sun' : s.trans < 0.05 ? 'shade' : `${Math.round(s.trans * 100)}% sun`}`} />
             ))}
           </div>
-          <div className="row between small muted tabular"><span>{fmt(first.t)}</span><span>Sun ▮ / shade ▯ through the day</span><span>{fmt(last.t)}</span></div>
+          <div className="row between small muted tabular"><span>{fmt(first.t)}</span><span>Sun ▮ / shade ▯</span><span>{fmt(last.t)}</span></div>
         </div>
       )}
-      <SunPath horizon={data.horizon} paths={data.paths} now={null} size={300} timeZone={weather?.timezone} />
+      <SunPath horizon={data.horizon} paths={data.paths} now={null} size={inSheet ? 270 : 300} timeZone={weather?.timezone} />
       <Chart
         ariaLabel="Direct sun versus daylight by month"
         title="Direct sun vs. daylight, 21st of each month"
@@ -184,7 +198,7 @@ export function PointInspector({ x, y, onClose }: { x: number; y: number; onClos
         ]}
         format={(v) => `${v.toFixed(1)}h`}
         refLines={[{ y: 6, label: 'Full sun 6h' }]}
-        height={180}
+        height={175}
       />
     </section>
   );
@@ -194,14 +208,14 @@ export function MeasurePanel({ m, onClose, onCalibrate, hasUnderlay }: { m: { x0
   const d = Math.hypot(m.x1 - m.x0, m.y1 - m.y0);
   const [real, setReal] = useState(Math.round(d));
   return (
-    <section className="card">
+    <section className="section">
       <div className="row between"><h3>Measured {d.toFixed(1)} ft</h3><button className="link" onClick={onClose} aria-label="Close">✕</button></div>
       {hasUnderlay ? (
         <>
-          <p className="small">If this line follows something you know the length of on the photo (a house wall, fence run, driveway), enter its real length to scale the photo:</p>
+          <p className="small">Enter the real length of this line to scale your photo:</p>
           <div className="row gap">
             <NumberInput value={real} min={0.5} step={0.5} suffix="ft" onChange={setReal} />
-            <button className="primary" onClick={() => onCalibrate(real)}>Scale photo</button>
+            <button className="primary small" onClick={() => onCalibrate(real)}>Scale photo</button>
           </div>
         </>
       ) : <p className="muted small">Add a photo underlay below to trace your property at true scale.</p>}
@@ -221,8 +235,8 @@ export function UnderlayPanel() {
     return a === -180 ? 180 : a;
   };
   return (
-    <section className="card">
-      <h3>Your own plan or photo</h3>
+    <section className="section">
+      <h4>Your own plan or photo</h4>
       {!u ? (
         <>
           <p className="muted small">Screenshot your yard from a satellite or plat map, add it here, then use <b>Measure</b> along a known length to set its scale. Draw buildings, trees and beds on top.</p>

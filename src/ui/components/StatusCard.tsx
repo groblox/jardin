@@ -10,10 +10,11 @@ import { Status } from './Field.tsx';
 export function StatusCard({ id, title, status, children }: { id: string; title: string; status: CardStatus; children: ReactNode }) {
   const [chosen, setChosen] = useState<boolean | null>(null);
   const open = chosen ?? status.attention === true;
+  const quiet = status.tone === 'good' || status.tone === 'info';
   return (
     <details
       id={id}
-      className="card status-card"
+      className="status-card"
       open={open}
       onToggle={(e) => {
         const now = e.currentTarget.open;
@@ -22,7 +23,11 @@ export function StatusCard({ id, title, status, children }: { id: string; title:
     >
       <summary>
         <span className="sc-title">{title}</span>
-        <Status tone={status.tone}>{status.text}</Status>
+        {quiet ? (
+          <span className="sc-summary muted small">{status.text}</span>
+        ) : (
+          <Status tone={status.tone}>{status.text}</Status>
+        )}
       </summary>
       <div className="sc-body">{children}</div>
     </details>

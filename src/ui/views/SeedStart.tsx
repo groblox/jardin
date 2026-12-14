@@ -90,19 +90,19 @@ export function SeedlingsCard() {
   }, [garden, today]);
   if (!rows.length) return null;
   return (
-    <section className="card">
-      <div className="card-head">
+    <section className="section">
+      <div className="section-head">
         <h3>Seedlings indoors</h3>
         <button className="link small" onClick={() => setTab('plan')}>Seed plan</button>
       </div>
-      <ul className="seedlings">
+      <ul className="seedlings hairline-list">
         {rows.map((r) => {
           const days = Math.round((r.plantOut.getTime() - today.getTime()) / 86400000);
           return (
             <li key={r.key}>
               <PlantIcon id={r.plant.id} />
               <span className="grow"><b>{r.plant.name}</b> <span className="muted small">×{r.plants} · {weeksOld(r.sownOn!, today)} wk old</span></span>
-              <span className="small tabular">{days > 0 ? `out in ${days > 13 ? `${Math.round(days / 7)} wk` : `${days} d`}` : 'ready to go out'}</span>
+              <span className="small tabular muted">{days > 0 ? `out in ${days > 13 ? `${Math.round(days / 7)} wk` : `${days} d`}` : 'ready to go out'}</span>
             </li>
           );
         })}

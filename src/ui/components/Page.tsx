@@ -2,18 +2,19 @@ import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type Rea
 import { Icon, type IconName } from './Icon.tsx';
 import { loadPlanSections, savePlanSection } from '../prefs.ts';
 
-/** Title row shared by every page: title + one-line context on the left, page actions on the right. */
-export function PageHeader({ title, sub, actions, lead }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode; lead?: ReactNode }) {
+/** Title row shared by every page: title + optional help popover on the left, page actions on the right. */
+export function PageHeader({ title, sub, actions, lead, help }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode; lead?: ReactNode; help?: ReactNode }) {
   return (
     <header className="page-head">
-      <div className="page-title">
-        {lead}
-        <div>
-          <h1>{title}</h1>
-          {sub && <p className="page-sub">{sub}</p>}
+      <div className="page-head-row">
+        <div className="page-title">
+          {lead}
+          <h1 className="page-h1">{title}</h1>
+          {help}
         </div>
+        {actions && <div className="page-actions">{actions}</div>}
       </div>
-      {actions && <div className="page-actions">{actions}</div>}
+      {sub && <p className="page-sub">{sub}</p>}
     </header>
   );
 }
@@ -94,7 +95,7 @@ export function PlanSection({
     savePlanSection(id, next);
   };
   return (
-    <details className={`card plan-section ${className}`} open={open || forceOpen}>
+    <details className={`hairline-disclosure plan-section ${className}`} open={open || forceOpen}>
       <summary className="plan-section-head" onClick={toggle}>
         <span className="plan-section-title">{title}</span>
         {summary && <span className="plan-section-sub muted small">{summary}</span>}

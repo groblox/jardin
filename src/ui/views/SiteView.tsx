@@ -3,13 +3,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Bed, Obstacle, Pt, SetupStepId, Site } from '../../core/types.ts';
 import { useGarden } from '../store.tsx';
-import { useElementSize, useThemeVersion } from '../hooks.ts';
+import { useElementSize, useMediaQuery, useThemeVersion } from '../hooks.ts';
 import { chooseCellFt, instantShade, pointInPolygon, sunCategory, type SunPeriod } from '../../core/shade.ts';
 import { findBestPlacements, sampleMap, type PlacementCandidate } from '../../core/placement.ts';
 import { newBed } from '../../core/defaults.ts';
 import { fmtDate, isoDate, uid } from '../../core/util.ts';
 import { cssVar } from '../sunColors.ts';
 import { Field, NumberInput, Status } from '../components/Field.tsx';
+import { HelpTip } from '../components/Page.tsx';
+import { BottomSheet } from '../components/Overlay.tsx';
 import { SurveyPanel } from './SurveyPanel.tsx';
 import { mapToLatLon, siteAnchor } from '../../core/geo.ts';
 import { obstacleCentre, type DraftItem } from '../../core/survey.ts';
@@ -1202,6 +1204,7 @@ export function SiteView() {
     return null;
   }, [hover, draft, tool, step, site, garden.beds, sun.season, showSun, sunMode, sunGrid]);
 
+  const isMobile = useMediaQuery('(max-width: 900px)');
   const selObstacle = sel?.type === 'obstacle' ? site.obstacles.find((o) => o.id === sel.id) : undefined;
   const selBed = sel?.type === 'bed' ? garden.beds.find((b) => b.id === sel.id) : undefined;
   const scaleFt = niceScale(view.s);
@@ -1249,9 +1252,26 @@ export function SiteView() {
     }
   };
 
+  const bedEditorBody = selBed ? (
+    <div className="col gap">
+      <div className="grid2">
+        <Field label="Name"><input value={selBed.name} onChange={(e) => updateBed(selBed.id, (b) => ({ ...b, name: e.target.value }))} /></Field>
+        <Field label="Raised height"><NumberInput value={selBed.heightFt} step={0.5} min={0} suffix="ft" onChange={(v) => updateBed(selBed.id, (b) => ({ ...b, heightFt: v }))} /></Field>
+        <Field label="Width"><NumberInput value={selBed.widthFt} min={1} max={20} suffix="ft" onChange={(v) => updateBed(selBed.id, (b) => ({ ...b, widthFt: Math.round(v) }))} /></Field>
+        <Field label="Length"><NumberInput value={selBed.lengthFt} min={1} max={40} suffix="ft" onChange={(v) => updateBed(selBed.id, (b) => ({ ...b, lengthFt: Math.round(v) }))} /></Field>
+      </div>
+      <BedTurn bed={selBed} onTurn={(deg) => updateBed(selBed.id, (b) => ({ ...b, rotDeg: Math.abs(normAngle(deg)) < 0.01 ? undefined : normAngle(Math.round(deg * 2) / 2) }))} canDrag={step === 'beds'} />
+      {sun.season && <p className="small" style={{ margin: 0 }}>Growing-season sun: <b>{sampleBedSun(sun.season, selBed).toFixed(1)} h/day</b> — {sunCategory(sampleBedSun(sun.season, selBed)).label}</p>}
+      <div className="row gap wrap">
+        <button className="primary small" onClick={() => { setSelectedBedId(selBed.id); setTab('beds'); }}>Plan plantings →</button>
+        <button className="danger small" onClick={deleteSel}>Delete</button>
+      </div>
+    </div>
+  ) : null;
+
   return (
-    <div ref={rootRef} className={`site2 ${photoOpen ? 'with-photo' : ''}`} style={{ height }}>
-      {photoOpen && (
+    <div ref={rootRef} className={`site2 ${photoOpen && !isMobile ? 'with-photo' : ''}`} style={{ height }}>
+      {photoOpen && !isMobile && (
         <div className="photo-col">
           <PhotoMeasure
             selId={sel?.type === 'obstacle' ? sel.id : null}
@@ -1343,34 +1363,23 @@ export function SiteView() {
           ))}
         </nav>
         <div className="step-body">
-          {selObstacle && (
-            <section className="card inset">
+          {!isMobile && selObstacle && (
+            <section className="section site-sel-panel">
               <div className="row between">
                 <h3>{selObstacle.name}</h3>
                 <button className="link" onClick={() => setSel(null)} aria-label="Close">✕</button>
               </div>
               <ObstacleEditor o={selObstacle} onChange={(fn) => updateObstacle(selObstacle.id, fn)} />
-              <button className="danger" onClick={deleteSel}>Delete</button>
+              <button className="danger small" style={{ alignSelf: 'flex-start' }} onClick={deleteSel}>Delete</button>
             </section>
           )}
-          {selBed && (
-            <section className="card inset">
+          {!isMobile && selBed && (
+            <section className="section site-sel-panel">
               <div className="row between">
                 <h3>{selBed.name}</h3>
                 <button className="link" onClick={() => setSel(null)} aria-label="Close">✕</button>
               </div>
-              <div className="grid2">
-                <Field label="Name"><input value={selBed.name} onChange={(e) => updateBed(selBed.id, (b) => ({ ...b, name: e.target.value }))} /></Field>
-                <Field label="Raised height"><NumberInput value={selBed.heightFt} step={0.5} min={0} suffix="ft" onChange={(v) => updateBed(selBed.id, (b) => ({ ...b, heightFt: v }))} /></Field>
-                <Field label="Width"><NumberInput value={selBed.widthFt} min={1} max={20} suffix="ft" onChange={(v) => updateBed(selBed.id, (b) => ({ ...b, widthFt: Math.round(v) }))} /></Field>
-                <Field label="Length"><NumberInput value={selBed.lengthFt} min={1} max={40} suffix="ft" onChange={(v) => updateBed(selBed.id, (b) => ({ ...b, lengthFt: Math.round(v) }))} /></Field>
-              </div>
-              <BedTurn bed={selBed} onTurn={(deg) => updateBed(selBed.id, (b) => ({ ...b, rotDeg: Math.abs(normAngle(deg)) < 0.01 ? undefined : normAngle(Math.round(deg * 2) / 2) }))} canDrag={step === 'beds'} />
-              {sun.season && <p className="small">Growing-season sun: <b>{sampleBedSun(sun.season, selBed).toFixed(1)} h/day</b> — {sunCategory(sampleBedSun(sun.season, selBed)).label}</p>}
-              <div className="row gap">
-                <button className="primary" onClick={() => { setSelectedBedId(selBed.id); setTab('beds'); }}>Plan plantings →</button>
-                <button className="danger" onClick={deleteSel}>Delete</button>
-              </div>
+              {bedEditorBody}
             </section>
           )}
           {measure && (
@@ -1382,7 +1391,7 @@ export function SiteView() {
               setMeasure({ x0: measure.x0, y0: measure.y0, x1: measure.x0 + (measure.x1 - measure.x0) * k, y1: measure.y0 + (measure.y1 - measure.y0) * k });
             }} />
           )}
-          {inspect ? <PointInspector x={inspect.x} y={inspect.y} onClose={() => setInspect(null)} /> : panelBody()}
+          {!isMobile && inspect ? <PointInspector x={inspect.x} y={inspect.y} onClose={() => setInspect(null)} /> : panelBody()}
         </div>
         {!allDone && (
           <footer className="step-nav">
@@ -1393,6 +1402,36 @@ export function SiteView() {
           </footer>
         )}
       </aside>
+
+      {isMobile && (
+        <>
+          <BottomSheet open={!!selObstacle} onClose={() => setSel(null)} title={selObstacle?.name ?? ''}>
+            {selObstacle && (
+              <div className="col gap">
+                <ObstacleEditor o={selObstacle} onChange={(fn) => updateObstacle(selObstacle.id, fn)} />
+                <button className="danger small" style={{ alignSelf: 'flex-start' }} onClick={deleteSel}>Delete</button>
+              </div>
+            )}
+          </BottomSheet>
+          <BottomSheet open={!!selBed} onClose={() => setSel(null)} title={selBed?.name ?? ''}>
+            {bedEditorBody}
+          </BottomSheet>
+          <BottomSheet open={!!inspect} onClose={() => setInspect(null)} title={inspect ? `Sun at (${inspect.x.toFixed(0)}, ${inspect.y.toFixed(0)}) ft` : ''}>
+            {inspect && <PointInspector x={inspect.x} y={inspect.y} onClose={() => setInspect(null)} inSheet />}
+          </BottomSheet>
+          <BottomSheet open={photoOpen} onClose={() => setPhotoOpen(false)} title="Measure from photo">
+            {photoOpen && (
+              <PhotoMeasure
+                selId={sel?.type === 'obstacle' ? sel.id : null}
+                onSelect={(id) => setSel({ type: 'obstacle', id })}
+                setMapPick={setMapPick}
+                setMarkers={setMarkers}
+                onClose={() => setPhotoOpen(false)}
+              />
+            )}
+          </BottomSheet>
+        </>
+      )}
     </div>
   );
 }
@@ -1459,12 +1498,15 @@ function MapLegend({ step, photo, ghosts, shadowMode, computing, traced, tracing
 
 // ---------- steps ----------
 
-function StepIntro({ title, children }: { title: string; children: React.ReactNode }) {
+function StepIntro({ title, sub, help }: { title: string; sub?: string; help?: React.ReactNode }) {
   return (
-    <>
-      <h2 className="step-title">{title}</h2>
-      <div className="step-intro">{children}</div>
-    </>
+    <div className="step-intro-head">
+      <div className="row gap">
+        <h2 className="step-title">{title}</h2>
+        {help}
+      </div>
+      {sub && <p className="muted small" style={{ margin: '2px 0 0' }}>{sub}</p>}
+    </div>
   );
 }
 
@@ -1526,9 +1568,15 @@ function YardStep({ tracing, startTrace }: { tracing: boolean; startTrace: () =>
 
   return (
     <>
-      <StepIntro title="Your yard">
-        <p>Put your property on the map. Everything else — shade, sun hours, where beds go — is worked out from here.</p>
-      </StepIntro>
+      <StepIntro
+        title="Your yard"
+        sub="Place your lot on the map to model sun & shade."
+        help={
+          <HelpTip label="About tracing your yard">
+            <p>Find your address or coordinates, then trace your lot corners on the aerial photo (or use a rectangle). Shade, sun hours, and bed placement all calculate from here.</p>
+          </HelpTip>
+        }
+      />
       {sample && (
         <div className="callout">
           <p>You're looking at a <b>made-up sample yard</b>.</p>
@@ -1628,9 +1676,10 @@ function TreesStep({ setTool, tool, onDraft, focusId, setFocusId, scanOverlay, s
   );
   return (
     <>
-      <StepIntro title="Trees & buildings">
-        <p>Shade comes from anything tall nearby — your house, garage, trees, fences, and the <b>neighbours'</b> too.</p>
-      </StepIntro>
+      <StepIntro
+        title="Trees & buildings"
+        sub="Add nearby trees, houses, and fences that cast shade."
+      />
       {scanOn ? (
         <>
           <LidarPanel overlay={scanOverlay} setOverlay={setScanOverlay} compact />
@@ -1674,10 +1723,15 @@ function HeightsStep({ sel, onSelect, setFocusId, photoOpen, openPhoto }: { sel:
     update((g) => ({ ...g, site: { ...g.site, obstacles: g.site.obstacles.map((o) => (o.id === id ? ({ ...o, ...patch } as Obstacle) : o)) } }));
   return (
     <>
-      <StepIntro title="Heights">
-        <p>A shadow is as long as the thing is tall, so heights matter — especially for anything south of where you'll grow.</p>
-        {toCheck > 0 && <p>Imported heights are estimates. The ones marked <b className="check-ink">?</b> haven't been checked yet: fix the number, or tick it if it looks right.</p>}
-      </StepIntro>
+      <StepIntro
+        title="Heights"
+        sub={toCheck > 0 ? `${toCheck} imported estimate${toCheck === 1 ? '' : 's'} marked ? to review.` : 'Check heights, especially south of your beds.'}
+        help={
+          <HelpTip label="Why obstacle heights matter">
+            <p>A shadow is as long as the obstacle is tall. Review any imported heights marked ?, or measure them from a tilted photo.</p>
+          </HelpTip>
+        }
+      />
       {obs.length === 0 ? (
         <p className="muted">Nothing on the map yet — go back a step to add trees and buildings.</p>
       ) : (
@@ -1726,9 +1780,15 @@ function SunStep({ mode, setMode, shadowDate, setShadowDate, shadowMin, setShado
   };
   return (
     <>
-      <StepIntro title="Sun">
-        <p>The map is now a heatmap of <b>direct sun</b>: each spot is coloured by its hours of sun a day — dark amber is shade, bright yellow is full sun.</p>
-      </StepIntro>
+      <StepIntro
+        title="Sun"
+        sub="Tap any spot on the map for its daily and yearly sun."
+        help={
+          <HelpTip label="Reading the sun heatmap">
+            <p>Dark amber is shade, bright yellow is full sun. Inside the solid line is 6+ h (full sun); between solid and dashed is 4–6 h (part sun).</p>
+          </HelpTip>
+        }
+      />
       <div className="segmented" role="radiogroup" aria-label="Sun view">
         <button role="radio" aria-checked={mode === 'avg'} className={mode === 'avg' ? 'active' : ''} onClick={() => setMode('avg')}>Hours of sun</button>
         <button role="radio" aria-checked={mode === 'shadow'} className={mode === 'shadow' ? 'active' : ''} onClick={() => setMode('shadow')}>Shadows at a time</button>
@@ -1779,9 +1839,10 @@ function BedsStep({ placeOpts, setPlaceOpts, run, candidates, addCandidate, clea
   const { garden, sun } = useGarden();
   return (
     <>
-      <StepIntro title="Beds">
-        <p>Put your beds where the sun is. Jardin can search the whole yard for the sunniest spots, or you can draw them.</p>
-      </StepIntro>
+      <StepIntro
+        title="Beds"
+        sub="Find the sunniest spots or draw beds directly."
+      />
       <h3 className="sub">Find the sunniest spots</h3>
       <div className="grid2">
         <Field label="Bed width"><NumberInput value={placeOpts.widthFt} min={1} suffix="ft" onChange={(v) => setPlaceOpts({ ...placeOpts, widthFt: Math.round(v) })} /></Field>

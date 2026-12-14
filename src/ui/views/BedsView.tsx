@@ -14,13 +14,14 @@ import { SOILS, stageAt } from '../../core/water.ts';
 import { newBed } from '../../core/defaults.ts';
 import { addDays, isoDate, uid, fmtDate, parseIso } from '../../core/util.ts';
 import { cleanPlantingNote, PLANTING_NOTE_MAX } from '../../core/plantingnote.ts';
-import { useElementWidth } from '../hooks.ts';
+import { useElementWidth, useMediaQuery } from '../hooks.ts';
 import { useSoilProbes } from '../sensors.tsx';
 import type { SoilProbe } from '../../core/soilprobes.ts';
 import { ProbeBadge, SoilSensorField } from './SoilProbe.tsx';
 import { Field, NumberInput, Status } from '../components/Field.tsx';
-import { Click, click, isNarrow, isTouch } from '../touch.ts';
+import { Click, click, isNarrow } from '../touch.ts';
 import { EmptyState, HelpTip, PageHeader, SeasonPicker } from '../components/Page.tsx';
+import { ActionMenu, BottomSheet, type ActionMenuEntry } from '../components/Overlay.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { Meter } from '../components/Chart.tsx';
 import { PlantIcon, PlantSvgIcon, usePlantCursor } from '../components/PlantIcon.tsx';
@@ -161,6 +162,8 @@ export function BedsView() {
   }, [globalToast]);
   const [menu, setMenu] = useState<MenuAt | null>(null);
   const [autoFill, setAutoFill] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const isMobile = useMediaQuery('(max-width: 900px)');
   /** Cancels a press-and-hold in progress on the grid. */
   const hold = useRef<(() => void) | null>(null);
   /** The click that ends a press-and-hold is swallowed: the menu is already open. */
@@ -603,81 +606,136 @@ export function BedsView() {
     for (const i of cells.slice(1)) covered.add(i);
   }
 
+  const addBed = () => {
+    const b = newBed({ name: `Bed ${garden.beds.length + 1}`, x: 2, y: 2 });
+    update((g) => ({ ...g, beds: [...g.beds, b] }));
+    setSelectedBedId(b.id);
+  };
+  const headerMenuItems: ActionMenuEntry[] = [
+    { id: 'autofill', label: 'Auto-fill bed…', onSelect: () => { setBrush(null); setMoving(null); setAutoFill(true); } },
+    { id: 'sunmap', label: 'View on sun map', onSelect: () => openSiteStep('beds') },
+    { kind: 'divider', id: 'div-bed' },
+    { id: 'newbed', label: '+ New bed', onSelect: addBed },
+  ];
+
+  const paletteControls = (
+    <>
+      <div className="palette-top">
+        <input type="search" placeholder="Search…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search plants" />
+        <label className="start-pill small" title="How to start new plantings">
+          <span className="muted">Start:</span>
+          <select value={method} onChange={(e) => setMethod(e.target.value as typeof method)} aria-label="Start new plantings">
+            <option value="auto">Auto</option>
+            {(['direct', 'indoors', 'bought'] as const).map((h) => <option key={h} value={h}>{HOW_LABEL[h]}</option>)}
+          </select>
+        </label>
+      </div>
+      <div className="chips palette-filters" role="group" aria-label="Filter plants">
+        {FILTERS.map((f) => (
+          <button key={f.id} className={`chip ${filter === f.id ? 'active' : ''}`} aria-pressed={filter === f.id} title={f.title} onClick={() => setFilter(f.id)}>{f.label}</button>
+        ))}
+        {!isMobile && (
+          <button
+            type="button"
+            className={`chip erase-chip ${brush?.kind === 'erase' ? 'active' : ''}`}
+            aria-pressed={brush?.kind === 'erase'}
+            onClick={() => { setMoving(null); setBrush(brush?.kind === 'erase' ? null : { kind: 'erase' }); }}
+          >
+            ⌫ Eraser
+          </button>
+        )}
+      </div>
+      <div className={isMobile ? 'picker-list hairline-list' : 'palette-list'}>
+        {!filtered.length && <p className="muted small">{filter === 'now' ? 'Nothing is in its planting window today.' : 'No plants match.'}</p>}
+        {filtered.map((p) => {
+          const fits = bedSun == null || bedSun >= p.minSunHours;
+          const active = brush?.kind === 'plant' && brush.plant.id === p.id;
+          return (
+            <button
+              key={p.id}
+              className={`palette-item ${active ? 'active' : ''}`}
+              aria-pressed={active}
+              onClick={() => {
+                setMoving(null);
+                setSel(null);
+                setBrush(active ? null : { kind: 'plant', plant: p });
+                if (isMobile) setPickerOpen(false);
+              }}
+              title={p.notes}
+            >
+              <PlantIcon className="pi-icon" id={p.id} />
+              <span className="grow">
+                <span className="pi-name">{p.name}</span>
+                <span className="muted small block">{p.span > 1 ? `${p.span}×${p.span} sq` : `${p.perSquare}/sq`} · {p.minSunHours}h+ sun · {p.daysToMaturity}d</span>
+              </span>
+              {!fits && <span className="status-dot critical" title="This bed gets less sun than this plant needs">!</span>}
+            </button>
+          );
+        })}
+      </div>
+    </>
+  );
+
+  const selPlanting = sel?.plantingId ? bed.plantings.find((p) => p.id === sel.plantingId) : undefined;
+  const selPlant = selPlanting ? PLANT_BY_ID[selPlanting.plantId] : undefined;
+  const selTitle = sel ? `Square ${sqName(sel.col, sel.row)}${selPlant ? ` · ${selPlant.name}` : ' · Empty'}` : '';
+  const movingPlanting = moving ? bed.plantings.find((p) => p.id === moving) : undefined;
+  const movingPlant = movingPlanting ? PLANT_BY_ID[movingPlanting.plantId] : undefined;
+
   return (
     <div className="view beds-view">
-      <PageHeader title="Beds"
-        sub={<>{bed.widthFt} × {bed.lengthFt} ft{bedSun != null ? <> · about <b>{bedSun.toFixed(1)} h</b> of sun a day in season</> : ' · place it on the Site & sun map to see its sun'}<span className="sub-sep"> · </span><button className="link small sub-link" onClick={() => openSiteStep('beds')}>View on sun map</button></>}
-        actions={<>
-          <button className="with-icon" onClick={() => { setBrush(null); setMoving(null); setAutoFill(true); }} title="Pick vegetables and let Jardin (with Claude, when linked) work out how many and where"><Icon name="sparkle" size={15} /> Auto-fill</button>
-          <SeasonPicker year={season} onChange={(y) => { seasonPicked.current = true; setSeason(y); setSel(null); }} />
-        </>} />
-      <div className="bed-tabs" role="tablist" aria-label="Beds" ref={bedTabs}>
-        {garden.beds.map((b) => (
-          <button key={b.id} role="tab" aria-selected={b.id === bed.id} className={b.id === bed.id ? 'active' : ''} onClick={() => { setSelectedBedId(b.id); setSel(null); }}>
-            {b.name} <span className="muted small">{b.widthFt}×{b.lengthFt}</span>
-          </button>
-        ))}
-        <button className="add-bed with-icon" onClick={() => { const b = newBed({ name: `Bed ${garden.beds.length + 1}`, x: 2, y: 2 }); update((g) => ({ ...g, beds: [...g.beds, b] })); setSelectedBedId(b.id); }}><Icon name="plus" size={15} /> Bed</button>
+      <PageHeader
+        title="Beds"
+        sub={!isMobile ? (
+          <>
+            {bed.widthFt} × {bed.lengthFt} ft{bedSun != null ? <> · <b>{bedSun.toFixed(1)} h</b> sun/day</> : ' · place on Site & sun for sun hours'}
+            {' · '}
+            <button className="link small" onClick={() => openSiteStep('beds')}>View on sun map</button>
+          </>
+        ) : undefined}
+        actions={isMobile ? (
+          <>
+            <SeasonPicker year={season} onChange={(y) => { seasonPicked.current = true; setSeason(y); setSel(null); }} label="" />
+            <ActionMenu label="Bed actions" items={headerMenuItems} />
+          </>
+        ) : (
+          <>
+            <button className="small with-icon" onClick={() => { setBrush(null); setMoving(null); setAutoFill(true); }} title="Pick vegetables and let Jardin (with Claude, when linked) work out how many and where"><Icon name="sparkle" size={15} /> Auto-fill</button>
+            <SeasonPicker year={season} onChange={(y) => { seasonPicked.current = true; setSeason(y); setSel(null); }} />
+          </>
+        )}
+      />
+
+      <div className="bed-tabs-row">
+        <div className="bed-tabs" role="tablist" aria-label="Beds" ref={bedTabs}>
+          {garden.beds.map((b) => (
+            <button key={b.id} role="tab" aria-selected={b.id === bed.id} className={b.id === bed.id ? 'active' : ''} onClick={() => { setSelectedBedId(b.id); setSel(null); }}>
+              <span>{b.name}</span> <span className="muted small tabular">{b.widthFt}×{b.lengthFt}</span>
+            </button>
+          ))}
+          {!isMobile && (
+            <button className="add-bed with-icon" onClick={addBed}><Icon name="plus" size={15} /> Bed</button>
+          )}
+        </div>
+        {isMobile && bedSun != null && (
+          <span className="bed-sun-meta muted small tabular">{bedSun.toFixed(1)}h sun</span>
+        )}
       </div>
 
       <div className="beds-layout">
-        <aside className="palette card">
-          <h3 className="palette-title">Plants</h3>
-          <div className="palette-top">
-            <input type="search" placeholder="Search…" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search plants" />
-            <label className="start-pill small" title="How to start new plantings">
-              <span className="muted">Start:</span>
-              <select value={method} onChange={(e) => setMethod(e.target.value as typeof method)} aria-label="Start new plantings">
-                <option value="auto">Auto</option>
-                {(['direct', 'indoors', 'bought'] as const).map((h) => <option key={h} value={h}>{HOW_LABEL[h]}</option>)}
-              </select>
-            </label>
-          </div>
-          <div className="chips palette-filters" role="group" aria-label="Filter plants">
-            {FILTERS.map((f) => (
-              <button key={f.id} className={`chip ${filter === f.id ? 'active' : ''}`} aria-pressed={filter === f.id} title={f.title} onClick={() => setFilter(f.id)}>{f.label}</button>
-            ))}
-            <button
-              type="button"
-              className={`chip erase-chip ${brush?.kind === 'erase' ? 'active' : ''}`}
-              aria-pressed={brush?.kind === 'erase'}
-              onClick={() => { setMoving(null); setBrush(brush?.kind === 'erase' ? null : { kind: 'erase' }); }}
-            >
-              ⌫ Eraser
-            </button>
-          </div>
-          <div className="palette-list">
-            <button
-              type="button"
-              className={`palette-item erase mobile-erase ${brush?.kind === 'erase' ? 'active' : ''}`}
-              aria-pressed={brush?.kind === 'erase'}
-              onClick={() => { setMoving(null); setBrush(brush?.kind === 'erase' ? null : { kind: 'erase' }); }}
-            >
-              <span className="pi-icon">⌫</span>
-              <span className="grow">Eraser</span>
-            </button>
-            {!filtered.length && <p className="muted small">{filter === 'now' ? 'Nothing is in its planting window today.' : 'No plants match.'}</p>}
-            {filtered.map((p) => {
-              const fits = bedSun == null || bedSun >= p.minSunHours;
-              return (
-                <button key={p.id} className={`palette-item ${brush?.kind === 'plant' && brush.plant.id === p.id ? 'active' : ''}`} aria-pressed={brush?.kind === 'plant' && brush.plant.id === p.id} onClick={() => { setMoving(null); setBrush(brush?.kind === 'plant' && brush.plant.id === p.id ? null : { kind: 'plant', plant: p }); }} title={p.notes}>
-                  <PlantIcon className="pi-icon" id={p.id} />
-                  <span className="grow">
-                    {p.name}
-                    <span className="muted small block">{p.span > 1 ? `${p.span}×${p.span} sq` : `${p.perSquare} per sq`} · {p.minSunHours}h+ sun · {p.daysToMaturity} days</span>
-                  </span>
-                  {!fits && <span className="status-dot critical" title="This bed gets less sun than this plant needs">!</span>}
-                </button>
-              );
-            })}
-          </div>
-        </aside>
+        {!isMobile && (
+          <aside className="palette">
+            <h3 className="palette-title">Plants</h3>
+            {paletteControls}
+          </aside>
+        )}
 
         <div className="bed-main">
           <DateScrubber
             bedName={bed.name} season={season} view={view} setView={setView} today={today}
             rangeStart={rangeStart} rangeEnd={rangeEnd} lastFrost={s.lastFrost} firstFrost={s.firstFrost}
             windows={brush?.kind === 'plant' ? { name: brush.plant.name, list: brushWindows } : undefined}
+            compact={isMobile}
             extra={shadeVaries && <label className="row gap small"><input type="checkbox" checked={showSun} onChange={(e) => setShowSun(e.target.checked)} /> Show shade</label>}
           />
           {toast && (
@@ -688,53 +746,53 @@ export function BedsView() {
             </div>
           )}
 
-          <div className={`grid-hint small ${brush || moving ? 'active' : ''}`} role="status">
-            {moving ? (() => {
-              const mp = bed.plantings.find((p) => p.id === moving);
-              const mplant = mp && PLANT_BY_ID[mp.plantId];
-              return <>
-                <span className="grow grid-hint-text"><b>Move {mplant?.name ?? 'planting'}</b> — {click} its new square{mplant && mplant.span > 1 ? ' (top-left)' : ''}; dates stay the same.</span>
-                <button className="small" onClick={() => setMoving(null)}>Cancel</button>
-              </>;
-            })() : brush?.kind === 'plant' ? (
-              <>
-                <PlantIcon id={brush.plant.id} />
-                <span className="grow grid-hint-text">
-                  <b>{Click} squares for {brush.plant.name}</b>{' '}
-                  <span className="muted">
-                    · {brushWindows.length ? brushWindows.map(([a, b]) => `${fmtDate(a)}–${fmtDate(b)}`).join(' or ') : 'no window for your frost dates'}
+          {!isMobile && (
+            <div className={`grid-hint small ${brush || moving ? 'active' : ''}`} role="status">
+              {moving ? (
+                <>
+                  <span className="grow grid-hint-text"><b>Move {movingPlant?.name ?? 'planting'}</b> — {click} its new square{movingPlant && movingPlant.span > 1 ? ' (top-left)' : ''}; dates stay the same.</span>
+                  <button className="small" onClick={() => setMoving(null)}>Cancel</button>
+                </>
+              ) : brush?.kind === 'plant' ? (
+                <>
+                  <PlantIcon id={brush.plant.id} />
+                  <span className="grow grid-hint-text">
+                    <b>{Click} squares for {brush.plant.name}</b>{' '}
+                    <span className="muted">
+                      · {brushWindows.length ? brushWindows.map(([a, b]) => `${fmtDate(a)}–${fmtDate(b)}`).join(' or ') : 'no window for your frost dates'}
+                    </span>
                   </span>
-                </span>
-                <HelpTip label={`Planting ${brush.plant.name}`}>
-                  <p style={{ margin: '0 0 6px' }}>
-                    <b>{brush.plant.name}</b> ({brush.plant.span > 1 ? `${brush.plant.span}×${brush.plant.span} squares` : `${brush.plant.perSquare} per square`} · {brush.plant.minSunHours}h+ sun · {brush.plant.daysToMaturity} days)
-                  </p>
-                  <p style={{ margin: 0 }}>
-                    {brushWindows.length
-                      ? <>It goes in on the first free day of its {brushHow?.method === 'direct' ? 'sowing' : 'planting'} window — {brushWindows.map(([a, b]) => `${fmtDate(a)} – ${fmtDate(b)}`).join(' or ')} — from the date shown{view < today ? ' (or today)' : ''}. </>
-                      : <>No planting window for it with your frost dates. </>}
-                    {isTouch ? 'A busy square is queued after its crop.' : 'Drag to fill several; a busy square you click is queued after its crop.'}
-                  </p>
-                  <PlantGuideDisclosure plant={brush.plant} hideSun />
-                </HelpTip>
-                <button className="small" onClick={() => setBrush(null)}>Done</button>
-              </>
-            ) : brush?.kind === 'erase' ? (
-              <>
-                <span className="grow grid-hint-text"><b>Eraser</b> — {click} {isTouch ? '' : 'or drag across '}squares to remove what’s there on or after this date.</span>
-                <button className="small" onClick={() => setBrush(null)}>Done</button>
-              </>
-            ) : (
-              <>
-                <span className="grow muted grid-hint-text">Pick a plant to place it · {click} a square for details · hold{isTouch ? '' : ' or right-click'} for quick actions</span>
-                <HelpTip label="How the bed grid works">
-                  <p style={{ margin: 0 }}>
-                    Pick a plant, then {click} squares to plan it{isTouch ? '' : ' (or drag across several)'}. {Click} a planted square to see its dates and change them — or <b>press and hold</b> it{isTouch ? '' : ' (or right-click)'} for quick actions: planted today, move, more like it, what to plant after.
-                  </p>
-                </HelpTip>
-              </>
-            )}
-          </div>
+                  <HelpTip label={`Planting ${brush.plant.name}`}>
+                    <p style={{ margin: '0 0 6px' }}>
+                      <b>{brush.plant.name}</b> ({brush.plant.span > 1 ? `${brush.plant.span}×${brush.plant.span} squares` : `${brush.plant.perSquare} per square`} · {brush.plant.minSunHours}h+ sun · {brush.plant.daysToMaturity} days)
+                    </p>
+                    <p style={{ margin: 0 }}>
+                      {brushWindows.length
+                        ? <>It goes in on the first free day of its {brushHow?.method === 'direct' ? 'sowing' : 'planting'} window — {brushWindows.map(([a, b]) => `${fmtDate(a)} – ${fmtDate(b)}`).join(' or ')} — from the date shown{view < today ? ' (or today)' : ''}. </>
+                        : <>No planting window for it with your frost dates. </>}
+                      Drag to fill several; a busy square you click is queued after its crop.
+                    </p>
+                    <PlantGuideDisclosure plant={brush.plant} hideSun />
+                  </HelpTip>
+                  <button className="small" onClick={() => setBrush(null)}>Done</button>
+                </>
+              ) : brush?.kind === 'erase' ? (
+                <>
+                  <span className="grow grid-hint-text"><b>Eraser</b> — click or drag across squares to remove what’s there on or after this date.</span>
+                  <button className="small" onClick={() => setBrush(null)}>Done</button>
+                </>
+              ) : (
+                <>
+                  <span className="grow muted grid-hint-text">Pick a plant to place it · click a square for details · right-click for quick actions</span>
+                  <HelpTip label="How the bed grid works">
+                    <p style={{ margin: 0 }}>
+                      Pick a plant, then click squares to plan it (or drag across several). Click a planted square to see its dates and change them — or <b>right-click</b> it for quick actions.
+                    </p>
+                  </HelpTip>
+                </>
+              )}
+            </div>
+          )}
 
           <div className={`sfg ${brush ? 'painting' : ''} ${moving ? 'moving' : ''}`} style={{ gridTemplateColumns: `16px repeat(${w}, minmax(var(--sq-min, 44px), var(--sq-max, 72px)))`, ...(brushCursor ? ({ '--brush-cursor': brushCursor } as CSSProperties) : {}) }} role="grid" aria-label={`${bed.name} square-foot grid`} aria-describedby="sfg-hold-help" onPointerDown={onGridPointerDown} onContextMenu={onGridContextMenu} onKeyDown={onGridKeyDown}>
             <span className="sfg-axis corner" aria-hidden="true" style={{ gridColumn: 1, gridRow: 1 }} />
@@ -761,14 +819,12 @@ export function BedsView() {
                 const deficit = sunH != null ? sunMax - sunH : 0;
                 const warn = pl && warnings.some((x) => x.plantingId === pl.id && x.level !== 'info');
                 const st = pl && plant ? stageAt(plant, pl.plantedOn, pl.method, view) : null;
-                // How many crops share this square over the season, and (for the busiest square of a merged tile) which.
                 const counts = area.map((j) => countIn(j % w, Math.floor(j / w)));
                 const n = Math.max(...counts);
                 const busiest = area[counts.indexOf(n)];
                 const seqText = n > 1 ? squareSequence(bed, site, busiest % w, Math.floor(busiest / w), season).map((x) => `${x.plant.name} ${fmtDate(x.iv.start)} – ${fmtDate(x.iv.end)}`).join(' → ') : '';
                 const isSel = !!sel && sel.col >= c && sel.col < c + cw && sel.row >= r && sel.row < r + rh;
                 const menuHere = !!menu && menu.col >= c && menu.col < c + cw && menu.row >= r && menu.row < r + rh;
-                // Which square of a merged tile was clicked (keyboard presses land on its top-left square).
                 const part = (v: number, lo: number, len: number, k: number) => Math.min(k - 1, Math.max(0, Math.floor(((v - lo) / len) * k)));
                 return (
                   <button
@@ -810,7 +866,6 @@ export function BedsView() {
                       </span>
                     )}
                     {n > 1 && (
-                      // With no brush or move in hand, the badge steps the date to the next crop in this square.
                       <span className="sq-multi" title={`${n} crops here this season: ${seqText}${brush || moving ? '' : `\n${Click} to show the next one`}`}
                         onClick={(e) => {
                           if (brush || moving) return;
@@ -828,38 +883,60 @@ export function BedsView() {
           </div>
           <p id="sfg-hold-help" className="visually-hidden">Press the menu key or Shift+F10 on a planted square for its quick actions.</p>
           {menu && <PlantMenu bed={bed} at={menu} season={season} onClose={closeMenu} setTarget={(id) => setMenu({ ...menu, plantingId: id })} act={menuAct} />}
+
           {(() => {
             const topDeg = (((360 - site.northDeg + (bed.rotDeg ?? 0)) % 360) + 360) % 360;
             const topShort = compassShort(topDeg);
             const tallSide = site.lat >= 0 ? 'N' : 'S';
+            const keyHelp = (
+              <HelpTip label="Grid orientation & key">
+                <ul className="sfg-key sfg-key-pop small">
+                  <li><span className="k-sq solid" /> In ground</li>
+                  <li><span className="k-sq planned" /> Planned</li>
+                  <li><span className="k-sq next">🥕</span> Next crop &amp; date</li>
+                  {hasMulti && <li><span className="k-multi">2</span> crops this season</li>}
+                  {shadeOn && <li><span className="k-sq shade" /> Shadier square</li>}
+                </ul>
+                <p style={{ margin: '8px 0 0' }}>
+                  Top of grid faces <b>{compass8(topDeg)}</b>
+                  {bed.rotDeg ? <> (turned {Math.abs(bed.rotDeg)}° {bed.rotDeg > 0 ? 'CW' : 'CCW'})</> : null}.
+                  Grow tall crops along the {site.lat >= 0 ? 'north' : 'south'} side.
+                </p>
+              </HelpTip>
+            );
+            if (isMobile) {
+              return (
+                <div className="sfg-key-compact small muted">
+                  <span>Key · ↑ {topShort} · tall crops on {tallSide} side</span>
+                  {keyHelp}
+                </div>
+              );
+            }
             return (
               <ul className="sfg-key small muted">
                 <li><span className="k-sq solid" /> In ground</li>
                 <li><span className="k-sq planned" /> Planned</li>
-                <li><span className="k-sq next">🥕</span> Next crop &amp; its date</li>
+                <li><span className="k-sq next">🥕</span> Next crop &amp; date</li>
                 {hasMulti && <li><span className="k-multi">2</span> crops this season</li>}
                 {shadeOn && <li><span className="k-sq shade" /> Shadier</li>}
                 <li className="sfg-compass">
                   <span className="compass-badge">↑ {topShort} · tall crops on {tallSide} side</span>
-                  <HelpTip label="Grid orientation & key">
-                    <p style={{ margin: 0 }}>
-                      The top of the grid faces <b>{compass8(topDeg)}</b>
-                      {bed.rotDeg ? <> (turned {Math.abs(bed.rotDeg)}° {bed.rotDeg > 0 ? 'clockwise' : 'counter-clockwise'} on the map)</> : null}.
-                      Grow tall crops along the {site.lat >= 0 ? 'north' : 'south'} side so they don’t shade the rest.
-                    </p>
-                  </HelpTip>
+                  {keyHelp}
                 </li>
               </ul>
             );
           })()}
 
-          <BedSeasonStrip bed={bed} season={season} view={view} rangeStart={rangeStart} rangeEnd={rangeEnd} onSelect={(pl) => { setSel({ kind: 'square', col: pl.col, row: pl.row, plantingId: pl.id }); setView(plantingInterval(pl, site).start > view ? plantingInterval(pl, site).start : view); }} />
-
-          {warnings.length > 0 && <ChecksCard season={season} lines={warningLines(warnings)} />}
+          {!isMobile && (
+            <>
+              <BedSeasonStrip bed={bed} season={season} view={view} rangeStart={rangeStart} rangeEnd={rangeEnd} onSelect={(pl) => { setSel({ kind: 'square', col: pl.col, row: pl.row, plantingId: pl.id }); setView(plantingInterval(pl, site).start > view ? plantingInterval(pl, site).start : view); }} />
+              {warnings.length > 0 && <ChecksCard season={season} lines={warningLines(warnings)} />}
+            </>
+          )}
         </div>
 
-        <aside className={`side-col ${sel ? 'sheet' : ''}`}>
-          {sel ? (
+        <aside className="side-col">
+          {!isMobile && sel ? (
             <SquarePanel bed={bed} col={sel.col} row={sel.row} selectedId={sel.plantingId} season={season} probes={probes}
               onSelect={(id) => setSel({ ...sel, plantingId: id })}
               onClose={() => { setSel(null); setMoving(null); }}
@@ -868,10 +945,119 @@ export function BedsView() {
               onMove={(id) => { setBrush(null); setMoving(moving === id ? null : id); }}
               onPlanned={(text, tone = 'good') => setToast({ tone, text })} />
           ) : (
-            <BedPanel key={bed.id} bed={bed} season={season} view={view} summary={summary} updateBed={updateBed} onCopyPlan={copyPlan} />
+            <BedPanel
+              key={bed.id}
+              bed={bed}
+              season={season}
+              view={view}
+              summary={summary}
+              updateBed={updateBed}
+              onCopyPlan={copyPlan}
+              collapsible={isMobile}
+              warnings={isMobile ? warningLines(warnings) : undefined}
+              seasonStrip={isMobile ? (
+                <BedSeasonStrip
+                  bed={bed}
+                  season={season}
+                  view={view}
+                  rangeStart={rangeStart}
+                  rangeEnd={rangeEnd}
+                  embedded
+                  onSelect={(pl) => { setSel({ kind: 'square', col: pl.col, row: pl.row, plantingId: pl.id }); setView(plantingInterval(pl, site).start > view ? plantingInterval(pl, site).start : view); }}
+                />
+              ) : undefined}
+            />
           )}
         </aside>
       </div>
+
+      {isMobile && !sel && !pickerOpen && (
+        <div className={`beds-dock ${brush || moving ? 'active' : ''}`} role="region" aria-label="Bed actions">
+          {moving ? (
+            <>
+              <span className="dock-label small"><b>Move {movingPlant?.name ?? 'planting'}</b> · tap a square</span>
+              <button className="small" onClick={() => setMoving(null)}>Cancel</button>
+            </>
+          ) : brush?.kind === 'plant' ? (
+            <>
+              <button type="button" className="dock-brush-info" onClick={() => setPickerOpen(true)} title="Pick another crop">
+                <PlantIcon id={brush.plant.id} />
+                <span className="dock-label small">
+                  <b>{brush.plant.name}</b>
+                  {brushWindows.length > 0 && (
+                    <span className="muted"> · {fmtDate(brushWindows[0][0])}–{fmtDate(brushWindows[0][1])}</span>
+                  )}
+                </span>
+              </button>
+              <HelpTip label={`Planting ${brush.plant.name}`}>
+                <p style={{ margin: '0 0 6px' }}>
+                  <b>{brush.plant.name}</b> ({brush.plant.span > 1 ? `${brush.plant.span}×${brush.plant.span} squares` : `${brush.plant.perSquare} per square`} · {brush.plant.minSunHours}h+ sun · {brush.plant.daysToMaturity} days)
+                </p>
+                <p style={{ margin: 0 }}>
+                  {brushWindows.length
+                    ? <>Window: {brushWindows.map(([a, b]) => `${fmtDate(a)} – ${fmtDate(b)}`).join(' or ')}. </>
+                    : <>No planting window for your frost dates. </>}
+                  Tap any square to place it; a busy square queues it after its crop.
+                </p>
+                <PlantGuideDisclosure plant={brush.plant} hideSun />
+              </HelpTip>
+              <button className="primary small" onClick={() => setBrush(null)}>Done</button>
+            </>
+          ) : brush?.kind === 'erase' ? (
+            <>
+              <span className="dock-label small"><b>⌫ Erasing squares</b> · tap to remove</span>
+              <button className="primary small" onClick={() => setBrush(null)}>Done</button>
+            </>
+          ) : (
+            <>
+              <button className="primary dock-primary with-icon" onClick={() => setPickerOpen(true)}>
+                <Icon name="plus" size={16} /> Plant crop
+              </button>
+              <button className="dock-btn" onClick={() => { setMoving(null); setBrush({ kind: 'erase' }); }}>
+                ⌫ Erase
+              </button>
+              <button className="dock-btn with-icon" onClick={() => { setBrush(null); setMoving(null); setAutoFill(true); }}>
+                <Icon name="sparkle" size={15} /> Auto-fill
+              </button>
+            </>
+          )}
+        </div>
+      )}
+
+      {isMobile && (
+        <BottomSheet open={pickerOpen} onClose={() => setPickerOpen(false)} title="Plant a crop" className="picker-sheet">
+          <div className="picker-body">{paletteControls}</div>
+        </BottomSheet>
+      )}
+
+      {isMobile && (
+        <BottomSheet
+          open={!!sel}
+          onClose={() => { setSel(null); setMoving(null); }}
+          title={selTitle}
+          className="inspector-sheet"
+        >
+          {sel && (
+            <SquarePanel
+              bed={bed}
+              col={sel.col}
+              row={sel.row}
+              selectedId={sel.plantingId}
+              season={season}
+              probes={probes}
+              inSheet
+              onSelect={(id) => setSel({ ...sel, plantingId: id })}
+              onClose={() => { setSel(null); setMoving(null); }}
+              onOpenPicker={() => { setSel(null); setPickerOpen(true); }}
+              updateBed={updateBed}
+              moving={moving}
+              onMove={(id) => { setBrush(null); setMoving(moving === id ? null : id); setSel(null); }}
+              onPlanned={(text, tone = 'good') => setToast({ tone, text })}
+            />
+          )}
+        </BottomSheet>
+      )}
+
       {autoFill && (
         <Suspense fallback={null}>
           <AutofillDialog season={season} bedId={bed.id} onClose={() => setAutoFill(false)} />
@@ -1076,11 +1262,12 @@ function PlantMenu({ bed, at, season, onClose, setTarget, act }: {
  * The date the grid shows. Its track marks where the months, frost dates and today really fall,
  * and — while a crop is picked — the windows that crop can go in.
  */
-function DateScrubber({ bedName, season, view, setView, today, rangeStart, rangeEnd, lastFrost, firstFrost, windows, extra }: {
+function DateScrubber({ bedName, season, view, setView, today, rangeStart, rangeEnd, lastFrost, firstFrost, windows, extra, compact = false }: {
   bedName: string; season: number; view: Date; setView: (d: Date) => void; today: Date;
   rangeStart: Date; rangeEnd: Date; lastFrost: Date; firstFrost: Date;
   windows?: { name: string; list: [Date, Date, Date][] };
   extra?: ReactNode;
+  compact?: boolean;
 }) {
   const [ref, width] = useElementWidth<HTMLDivElement>();
   const days = Math.round((rangeEnd.getTime() - rangeStart.getTime()) / DAY);
@@ -1089,8 +1276,6 @@ function DateScrubber({ bedName, season, view, setView, today, rangeStart, range
   for (let d = new Date(rangeStart.getFullYear(), rangeStart.getMonth() + 1, 1); d < rangeEnd; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) months.push(d);
   const frac = (d: Date) => (d.getTime() - rangeStart.getTime()) / DAY / days;
   const monthFmt = width && width / Math.max(1, months.length) < 34 ? 'narrow' : 'short';
-  // Month names sit just right of each month's tick; the range's first part-month gets one at the
-  // left edge when there's room, and a month starting at the very end gets none.
   const monthLabels = [
     ...(months.length && frac(months[0]) >= 0.06 ? [rangeStart] : []),
     ...months.filter((m) => frac(m) <= 0.95),
@@ -1099,33 +1284,42 @@ function DateScrubber({ bedName, season, view, setView, today, rangeStart, range
   const todayIn = today >= rangeStart && today <= rangeEnd;
   const onToday = isoDate(view) === isoDate(today);
   const long = fmtDate(view, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
-  // Frost labels sit above the track at their dates: last frost reads rightwards, first frost leftwards.
+  const shortDate = fmtDate(view, { month: 'short', day: 'numeric', year: 'numeric' });
   const frostLabel = (d: Date, label: string, cls: string) => (
     <span className={`scrub-flag ${cls}`} style={{ left: pct(d) }}><Icon name="frost" size={12} />{narrow ? '' : ` ${label}`} {fmtDate(d)}</span>
   );
   return (
-    <section className="card scrubber" aria-label="Date shown on the grid">
+    <section className={`scrubber ${compact ? 'scrubber-compact' : ''}`} aria-label={`Date shown on ${bedName}`}>
       <div className="row between wrap gap">
         <div className="scrub-title">
-          <span className="muted small">Showing {bedName} on</span>
-          <b className="scrub-date">{long}{onToday ? <span className="muted"> · today</span> : null}</b>
+          <b className="scrub-date tabular">{compact ? shortDate : long}{onToday ? <span className="muted"> · today</span> : null}</b>
         </div>
         <span className="row gap wrap">
-          {!onToday && todayIn && <button className="small" onClick={() => setView(today)}>Back to today</button>}
-          {extra}
-          <HelpTip label="How the date scrubber works">
-            <p style={{ margin: 0 }}>
-              Drag along the {season} season to see what’s in the bed on any day — crops appear when they go in and leave when they’re done.
-              New plantings go in from the date shown.
+          {!onToday && todayIn && <button className="link small" onClick={() => setView(today)}>Today</button>}
+          {!compact && extra}
+          <HelpTip label="Date scrubber & frost dates">
+            <p style={{ margin: '0 0 6px' }}>
+              Slide through {season} to see what’s in {bedName} on any day. New plantings start from the date shown.
             </p>
+            <p className="small muted" style={{ margin: '0 0 6px' }}>
+              Frost-free: <b>{fmtDate(lastFrost)}</b> – <b>{fmtDate(firstFrost)}</b>
+            </p>
+            <div className="scrub-legend small muted" style={{ margin: 0 }}>
+              <span><span className="lg lg-frostfree" /> Frost-free</span>
+              {todayIn && <span><span className="lg lg-today" /> Today</span>}
+              {windows && windows.list.length > 0 && <span><span className="lg lg-window" /> {windows.name} window</span>}
+            </div>
+            {compact && extra && <div style={{ marginTop: 8 }}>{extra}</div>}
           </HelpTip>
         </span>
       </div>
       <div className="scrub" ref={ref}>
-        <div className="scrub-flags" aria-hidden="true">
-          {frostLabel(lastFrost, 'Last frost', 'start')}
-          {frostLabel(firstFrost, 'First frost', 'end')}
-        </div>
+        {!compact && (
+          <div className="scrub-flags" aria-hidden="true">
+            {frostLabel(lastFrost, 'Last frost', 'start')}
+            {frostLabel(firstFrost, 'First frost', 'end')}
+          </div>
+        )}
         <div className="scrub-track">
           <div className="scrub-rail" aria-hidden="true">
             <span className="scrub-frostfree" style={{ left: pct(lastFrost), width: `calc(${pct(firstFrost)} - ${pct(lastFrost)})` }} />
@@ -1149,20 +1343,23 @@ function DateScrubber({ bedName, season, view, setView, today, rangeStart, range
           {monthLabels.map((m) => <span key={m.getTime()} style={{ left: pct(m) }}>{m.toLocaleDateString(undefined, { month: monthFmt })}</span>)}
         </div>
       </div>
-      <div className="scrub-legend small muted" aria-hidden="true">
-        <span><span className="lg lg-frostfree" /> Frost-free season</span>
-        {todayIn && <span><span className="lg lg-today" /> Today</span>}
-        {windows && windows.list.length > 0 && <span><span className="lg lg-window" /> When {windows.name} can go in</span>}
-      </div>
+      {!compact && (
+        <div className="scrub-legend small muted" aria-hidden="true">
+          <span><span className="lg lg-frostfree" /> Frost-free season</span>
+          {todayIn && <span><span className="lg lg-today" /> Today</span>}
+          {windows && windows.list.length > 0 && <span><span className="lg lg-window" /> When {windows.name} can go in</span>}
+        </div>
+      )}
     </section>
   );
 }
 
-function BedSeasonStrip({ bed, season, view, rangeStart, rangeEnd, onSelect }: { bed: Bed; season: number; view: Date; rangeStart: Date; rangeEnd: Date; onSelect: (pl: BedPlanting) => void }) {
+function BedSeasonStrip({ bed, season, view, rangeStart, rangeEnd, onSelect, embedded = false }: {
+  bed: Bed; season: number; view: Date; rangeStart: Date; rangeEnd: Date; onSelect: (pl: BedPlanting) => void; embedded?: boolean;
+}) {
   const { garden } = useGarden();
   const site = garden.site;
   const [ref, width] = useElementWidth<HTMLDivElement>();
-  // Group squares of the same crop going in on the same day.
   const groups = new Map<string, { pl: BedPlanting; n: number; start: Date; end: Date; planted: boolean }>();
   for (const pl of bed.plantings) {
     if (pl.season !== season || !PLANT_BY_ID[pl.plantId]) continue;
@@ -1183,9 +1380,8 @@ function BedSeasonStrip({ bed, season, view, rangeStart, rangeEnd, onSelect }: {
   for (let d = new Date(rangeStart.getFullYear(), rangeStart.getMonth() + 1, 1); d < rangeEnd; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) months.push(d);
   const monthFmt = (W - L) / Math.max(1, months.length) < 28 ? 'narrow' : 'short';
   if (!rows.length) return null;
-  return (
-    <section className="card">
-      <h4>{bed.name} through {season}</h4>
+  const content = (
+    <>
       <div className="legend" aria-hidden="true">
         <span className="legend-item"><span className="legend-swatch" style={{ background: 'var(--series-3)' }} />Planted</span>
         <span className="legend-item"><span className="legend-swatch planned-swatch" />Planned</span>
@@ -1215,70 +1411,111 @@ function BedSeasonStrip({ bed, season, view, rangeStart, rangeEnd, onSelect }: {
           })}
         </svg>
       </div>
+    </>
+  );
+  if (embedded) return content;
+  return (
+    <section className="section">
+      <div className="section-head"><h3>{bed.name} through {season}</h3></div>
+      {content}
     </section>
   );
 }
 
-function SquarePanel({ bed, col, row, selectedId, season, probes, onSelect, onClose, updateBed, onPlanned, moving, onMove }: {
+function SquarePanel({ bed, col, row, selectedId, season, probes, onSelect, onClose, updateBed, onPlanned, moving, onMove, inSheet = false, onOpenPicker }: {
   bed: Bed; col: number; row: number; selectedId?: string; season: number; probes: SoilProbe[];
   onSelect: (id: string) => void; onClose: () => void; updateBed: (fn: (b: Bed) => Bed) => void; onPlanned: (t: string, tone?: 'good' | 'warning') => void;
   moving: string | null; onMove: (id: string) => void;
+  inSheet?: boolean; onOpenPicker?: () => void;
 }) {
   const { garden } = useGarden();
   const site = garden.site;
   const hist = squareHistory(bed, site, col, row).reverse();
   const pl = selectedId ? bed.plantings.find((p) => p.id === selectedId) : undefined;
-  // Suggestions follow whatever is last in this square this season (not necessarily the selected crop).
   const last = hist.filter((x) => x.pl.season === season && !x.plant.perennial).sort((a, b) => b.iv.end.getTime() - a.iv.end.getTime())[0]?.pl;
   const suggestions = useMemo(() => (last ? followOns(bed, site, last, 6) : []), [bed, site, last]);
+  const selPlant = pl ? PLANT_BY_ID[pl.plantId] : undefined;
 
   return (
-    <>
-      <section className="card">
-        <div className="row between">
-          <h3>Square {String.fromCharCode(65 + col)}{row + 1}</h3>
-          <button className="link" onClick={onClose} aria-label="Close">✕</button>
+    <div className="sq-inspector">
+      {!inSheet && (
+        <div className="row between sq-inspector-head">
+          <h3>Square {sqName(col, row)}{selPlant ? <span className="muted"> · {selPlant.name}</span> : ''}</h3>
+          <button className="icon-btn" onClick={onClose} aria-label="Close"><Icon name="close" size={16} /></button>
         </div>
-        {hist.length === 0 && <p className="muted">Nothing planned here. Pick a plant, then {click} this square.</p>}
-        <ul className="history">
-          {hist.map(({ pl: p, plant, iv }) => (
-            <li key={p.id}>
-              <button className={`history-item ${p.id === selectedId ? 'active' : ''}`} onClick={() => onSelect(p.id)}>
-                <PlantIcon id={plant.id} />
-                <span className="grow">
-                  {plant.name} <span className="muted small">{p.season}</span>
-                  <span className="muted small block">{fmtDate(iv.start)} – {plant.perennial && !p.removedOn ? 'perennial' : fmtDate(iv.end)}{!p.plantedOn ? ' · planned' : p.removedOn ? ' · done' : ' · growing'}</span>
-                  {p.note && <span className="muted small block note-line">{p.note}</span>}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
-      {pl && <PlantingPanel key={pl.id} bed={bed} pl={pl} probes={probes} updateBed={updateBed} onPlanned={onPlanned} moving={moving === pl.id} onMove={() => onMove(pl.id)} />}
-      {last && suggestions.length > 0 && (
-        <section className="card">
-          <h4>Plant after {PLANT_BY_ID[last.plantId].name} ({fmtDate(plantingInterval(last, site).end)})</h4>
-          <p className="muted small">Fits the gap before frost, ranked for rotation and feeding.</p>
-          <ul className="follow">
-            {suggestions.map((f) => (
-              <li key={f.plant.id}>
-                <PlantIcon id={f.plant.id} />
-                <span className="grow">
-                  <b>{f.plant.name}</b> <span className="muted small">{f.method === 'transplant' ? 'transplant' : 'sow'} {fmtDate(f.start)}</span>
-                  <span className="muted small block">{f.why}</span>
-                </span>
-                <button className="small" onClick={() => {
-                  const np: BedPlanting = { id: uid('pl'), plantId: f.plant.id, col: last.col, row: last.row, method: f.method, season: last.season, plannedOn: isoDate(f.start) };
-                  updateBed((b) => ({ ...b, plantings: [...b.plantings, np] }));
-                  onPlanned(`${f.plant.name} planned for ${fmtDate(f.start)} after ${PLANT_BY_ID[last.plantId].name}`);
-                }}>Plan</button>
-              </li>
-            ))}
-          </ul>
-        </section>
       )}
-    </>
+
+      {hist.length === 0 ? (
+        <div className="col gap">
+          <p className="muted small">Nothing planned in square {sqName(col, row)}.</p>
+          {onOpenPicker && (
+            <button className="primary small with-icon" onClick={onOpenPicker} style={{ alignSelf: 'flex-start' }}>
+              <Icon name="plus" size={15} /> Plant a crop here
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="sq-seq-pills" role="tablist" aria-label={`Crops in square ${sqName(col, row)}`}>
+          {hist.map(({ pl: p, plant, iv }) => {
+            const state = !p.plantedOn ? 'planned' : p.removedOn ? 'done' : 'growing';
+            return (
+              <button
+                key={p.id}
+                role="tab"
+                aria-selected={p.id === selectedId}
+                className={`chip sq-seq-pill ${p.id === selectedId ? 'active' : ''}`}
+                onClick={() => onSelect(p.id)}
+                title={`${plant.name} ${p.season}: ${fmtDate(iv.start)} – ${plant.perennial && !p.removedOn ? 'perennial' : fmtDate(iv.end)} (${state})`}
+              >
+                <PlantIcon id={plant.id} />
+                <span>{plant.name}</span>
+                <span className="muted small tabular">{p.season} · {state}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {pl && (
+        <PlantingPanel
+          key={pl.id}
+          bed={bed}
+          pl={pl}
+          probes={probes}
+          updateBed={updateBed}
+          onPlanned={onPlanned}
+          moving={moving === pl.id}
+          onMove={() => onMove(pl.id)}
+          followSection={last && suggestions.length > 0 ? (
+            <details className="hairline-disclosure">
+              <summary>
+                <span>Plant after {PLANT_BY_ID[last.plantId].name}</span>
+                <span className="muted small tabular">after {fmtDate(plantingInterval(last, site).end)}</span>
+              </summary>
+              <div className="hd-body">
+                <p className="muted small" style={{ margin: 0 }}>Fits the gap before frost, ranked for rotation and feeding.</p>
+                <ul className="follow hairline-list">
+                  {suggestions.map((f) => (
+                    <li key={f.plant.id}>
+                      <PlantIcon id={f.plant.id} />
+                      <span className="grow">
+                        <b>{f.plant.name}</b> <span className="muted small">{f.method === 'transplant' ? 'transplant' : 'sow'} {fmtDate(f.start)}</span>
+                        <span className="muted small block">{f.why}</span>
+                      </span>
+                      <button className="small" onClick={() => {
+                        const np: BedPlanting = { id: uid('pl'), plantId: f.plant.id, col: last.col, row: last.row, method: f.method, season: last.season, plannedOn: isoDate(f.start) };
+                        updateBed((b) => ({ ...b, plantings: [...b.plantings, np] }));
+                        onPlanned(`${f.plant.name} planned for ${fmtDate(f.start)} after ${PLANT_BY_ID[last.plantId].name}`);
+                      }}>Plan</button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </details>
+          ) : null}
+        />
+      )}
+    </div>
   );
 }
 
@@ -1288,9 +1525,8 @@ const withNote = (p: BedPlanting, note: string | undefined): BedPlanting => {
   return note ? { ...rest, note } : rest;
 };
 
-/** A small note on a planting. Hidden behind "Add a note" until there is one; saved when the box loses focus. */
-function PlantingNote({ value, onSave }: { value?: string; onSave: (note: string | undefined) => void }) {
-  const [open, setOpen] = useState(false);
+/** A small note on a planting; toggled from the quick action strip or shown inline when present. */
+function PlantingNote({ value, onSave, open, setOpen }: { value?: string; onSave: (note: string | undefined) => void; open: boolean; setOpen: (v: boolean) => void }) {
   const [draft, setDraft] = useState(value ?? '');
   const focused = useRef(false);
   const cancelled = useRef(false);
@@ -1310,7 +1546,7 @@ function PlantingNote({ value, onSave }: { value?: string; onSave: (note: string
     if (clean !== value) onSave(clean);
     if (!clean) setOpen(false);
   };
-  if (!open && !value && !draft) return <button className="link small note-add" onClick={() => setOpen(true)}>+ Add a note</button>;
+  if (!open && !value && !draft) return null;
   return (
     <div className="planting-note">
       <div className="row between">
@@ -1334,7 +1570,10 @@ function PlantingNote({ value, onSave }: { value?: string; onSave: (note: string
   );
 }
 
-function PlantingPanel({ bed, pl, probes, updateBed, onPlanned, moving, onMove }: { bed: Bed; pl: BedPlanting; probes: SoilProbe[]; updateBed: (fn: (b: Bed) => Bed) => void; onPlanned: (t: string, tone?: 'good' | 'warning') => void; moving: boolean; onMove: () => void }) {
+function PlantingPanel({ bed, pl, probes, updateBed, onPlanned, moving, onMove, followSection }: {
+  bed: Bed; pl: BedPlanting; probes: SoilProbe[]; updateBed: (fn: (b: Bed) => Bed) => void; onPlanned: (t: string, tone?: 'good' | 'warning') => void;
+  moving: boolean; onMove: () => void; followSection?: ReactNode;
+}) {
   const { garden, update, removeWithUndo, todayIso, todayDate, server } = useGarden();
   const site = garden.site;
   const plant = PLANT_BY_ID[pl.plantId];
@@ -1343,9 +1582,7 @@ function PlantingPanel({ bed, pl, probes, updateBed, onPlanned, moving, onMove }
   const how = howOf(pl, plant);
   const [qty, setQty] = useState(1);
   const [unit, setUnit] = useState<NonNullable<JournalEntry['unit']>>('lb');
-  // Every square of this sowing (a crop painted across several squares). With "All N" chosen, the dates,
-  // start method, count, planted / pulled and delete below apply to each of them; the panel is re-made per
-  // planting, so it always opens on just this square.
+  const [noteOpen, setNoteOpen] = useState(false);
   const group = sowingOf(bed, site, pl);
   const [all, setAll] = useState(false);
   const scope = all && group.length > 1 ? group : [pl];
@@ -1362,19 +1599,50 @@ function PlantingPanel({ bed, pl, probes, updateBed, onPlanned, moving, onMove }
   };
 
   return (
-    <section className="card">
-      <h3><PlantIcon id={plant.id} /> {plant.name}</h3>
-      {!pl.plantedOn && <p className="small"><b>In the square:</b> {plantingGuide(pl, plant)}</p>}
+    <div className="sq-inspector-body">
       {clash && <Status tone="warning">Overlaps another crop in these squares — adjust the dates.</Status>}
+
       {group.length > 1 && (
         <div className="sowing-scope">
-          <span className="small muted">Changes apply to</span>
           <div className="segmented small" role="group" aria-label="Changes apply to">
             <button className={!all ? 'active' : ''} aria-pressed={!all} onClick={() => setAll(false)}>This {plant.span > 1 ? 'one' : 'square'}</button>
-            <button className={all ? 'active' : ''} aria-pressed={all} onClick={() => setAll(true)}>All {group.length} {sqs} of this sowing</button>
+            <button className={all ? 'active' : ''} aria-pressed={all} onClick={() => setAll(true)}>All {group.length} {sqs}</button>
           </div>
         </div>
       )}
+
+      {/* Quick Action Strip at the top so common garden actions are visible immediately without scrolling. */}
+      <div className="row gap wrap sq-quick-actions">
+        {toPlant > 0 && <button className="primary small" onClick={() => change((p) => (p.plantedOn ? p : { ...p, plantedOn: todayIso }))}>Planted today{scope.length > 1 ? ` · ${toPlant}` : ''}</button>}
+        {toPull > 0 && <button className="primary small" onClick={() => change((p) => (p.plantedOn && !p.removedOn ? { ...p, removedOn: todayIso } : p))}>Pulled today{scope.length > 1 ? ` · ${toPull}` : ''}</button>}
+        <button className={`small ${moving ? 'toggle-on' : ''}`} aria-pressed={moving} title="Move this planting to other squares (same dates)" onClick={onMove}>{moving ? 'Tap square…' : 'Move'}</button>
+        {!plant.perennial && (
+          <button className="small" title={`Plan another ${plant.name} sowing ${plant.successionDays ?? 14} days later`} onClick={() => {
+            const res = successionOf(bed, site, pl);
+            if (!res.ok) return onPlanned(res.reason, 'warning');
+            updateBed((b) => ({ ...b, plantings: [...b.plantings, res.np] }));
+            onPlanned(res.text);
+          }}>+ Succession</button>
+        )}
+        {!noteOpen && !pl.note && (
+          <button className="small" onClick={() => setNoteOpen(true)}>+ Note</button>
+        )}
+      </div>
+
+      <PlantingNote value={pl.note} onSave={(note) => change((p) => (p.note === note ? p : withNote(p, note)))} open={noteOpen} setOpen={setNoteOpen} />
+
+      {!pl.plantedOn && <p className="small muted" style={{ margin: 0 }}>{plantingGuide(pl, plant)}</p>}
+
+      {pl.plantedOn && !pl.removedOn && (
+        <div className="col gap" style={{ gap: 4 }}>
+          <div className="row between small">
+            <span>Stage: <b>{st.stage}</b></span>
+            <span className="muted tabular">harvest ~{fmtDate(addDays(parseIso(pl.plantedOn), Math.round(plant.daysToMaturity * (pl.method === 'transplant' ? 0.88 : 1))))}</span>
+          </div>
+          <Meter value={Math.min(1, st.frac)} label="Progress to maturity" tone={st.frac >= 1 ? 'good' : 'accent'} />
+        </div>
+      )}
+
       <Field label="How it starts">
         <select value={how} onChange={(e) => {
           const h = e.target.value as How;
@@ -1383,77 +1651,78 @@ function PlantingPanel({ bed, pl, probes, updateBed, onPlanned, moving, onMove }
           {[...new Set([...howOptions(plant), how])].map((h) => <option key={h} value={h}>{HOW_LABEL[h]}</option>)}
         </select>
       </Field>
-      {how === 'indoors' && !pl.plantedOn && <SeedPlan pl={pl} plant={plant} plantOut={iv.start} onSown={(d) => change((p) => ({ ...p, sownIndoorsOn: d }))} />}
+
       <div className="grid2">
+        {plant.span === 1 && (
+          <Field label={scope.length > 1 ? 'Plants/sq (each)' : 'Plants/sq'}><NumberInput value={plantCount(pl, plant)} min={1} max={32} onChange={(v) => change((p) => ({ ...p, count: Math.round(v) }))} /></Field>
+        )}
         <Field label={how === 'direct' ? 'Sow on' : 'Plant out on'}>
           <input type="date" value={pl.plannedOn ?? isoDate(iv.start)} onChange={(e) => e.target.value && change((p) => ({ ...p, plannedOn: e.target.value }))} />
         </Field>
         <Field label="Planted on">
           <input type="date" value={pl.plantedOn ?? ''} onChange={(e) => change((p) => ({ ...p, plantedOn: e.target.value || undefined }))} />
         </Field>
-        {/* Nothing can be pulled before it is planted; until then "Pulled on" is just noise. */}
         {(scope.some((p) => p.plantedOn) || pl.removedOn) && (
           <Field label="Pulled on">
             <input type="date" value={pl.removedOn ?? ''} onChange={(e) => change((p) => ({ ...p, removedOn: e.target.value || undefined }))} />
           </Field>
         )}
-        {plant.span === 1 && (
-          <Field label={scope.length > 1 ? 'Plants in each square' : 'Plants in square'}><NumberInput value={plantCount(pl, plant)} min={1} max={32} onChange={(v) => change((p) => ({ ...p, count: Math.round(v) }))} /></Field>
-        )}
       </div>
-      <div className="row gap wrap">
-        {toPlant > 0 && <button className="primary" onClick={() => change((p) => (p.plantedOn ? p : { ...p, plantedOn: todayIso }))}>Planted today{scope.length > 1 ? ` · ${toPlant} ${sqs}` : ''}</button>}
-        {toPull > 0 && <button onClick={() => change((p) => (p.plantedOn && !p.removedOn ? { ...p, removedOn: todayIso } : p))}>Pulled today{scope.length > 1 ? ` · ${toPull} ${sqs}` : ''}</button>}
-        <button className={moving ? 'toggle-on' : ''} aria-pressed={moving} title="Move this planting to other squares (same dates)" onClick={onMove}>{moving ? `${Click} a square…` : 'Move'}</button>
-        {!plant.perennial && (
-          <button title={`Plan another ${plant.name} sowing ${plant.successionDays ?? 14} days after the latest one, in the nearest free square`} onClick={() => {
-            const res = successionOf(bed, site, pl);
-            if (!res.ok) return onPlanned(res.reason, 'warning');
-            updateBed((b) => ({ ...b, plantings: [...b.plantings, res.np] }));
-            onPlanned(res.text);
-          }}>+ Succession <span className="muted small">every {plant.successionDays ?? 14} d</span></button>
+
+      {how === 'indoors' && !pl.plantedOn && <SeedPlan pl={pl} plant={plant} plantOut={iv.start} onSown={(d) => change((p) => ({ ...p, sownIndoorsOn: d }))} />}
+
+      <div className="sq-disclosures">
+        {pl.plantedOn && (
+          <details className="hairline-disclosure">
+            <summary>
+              <span>Harvest</span>
+              <span className="muted small tabular">{harvested.length ? `${harvested.length} logged` : 'Log yield'}</span>
+            </summary>
+            <div className="hd-body">
+              <div className="row gap wrap">
+                <NumberInput value={qty} min={0} step={0.25} onChange={setQty} />
+                <select value={unit} onChange={(e) => setUnit(e.target.value as typeof unit)} aria-label="Unit">
+                  {(['lb', 'oz', 'kg', 'g', 'count', 'bunch'] as const).map((u) => <option key={u}>{u}</option>)}
+                </select>
+                <button className="primary small" onClick={logHarvest}>Log harvest</button>
+              </div>
+              {harvested.length > 0 && <p className="small muted" style={{ margin: 0 }}>Logged: {harvested.map((e) => `${e.qty} ${e.unit}`).join(', ')}</p>}
+            </div>
+          </details>
         )}
-      </div>
-      <PlantingNote value={pl.note} onSave={(note) => change((p) => (p.note === note ? p : withNote(p, note)))} />
-      {pl.plantedOn && !pl.removedOn && (
-        <>
-          <p className="small">Stage: <b>{st.stage}</b> · expected harvest from {fmtDate(addDays(parseIso(pl.plantedOn), Math.round(plant.daysToMaturity * (pl.method === 'transplant' ? 0.88 : 1))))}</p>
-          <Meter value={Math.min(1, st.frac)} label="Progress to maturity" tone={st.frac >= 1 ? 'good' : 'accent'} />
-        </>
-      )}
-      {pl.plantedOn && (
-        <>
-          <h4>Harvest</h4>
-          <div className="row gap wrap">
-            <NumberInput value={qty} min={0} step={0.25} onChange={setQty} />
-            <select value={unit} onChange={(e) => setUnit(e.target.value as typeof unit)} aria-label="Unit">
-              {(['lb', 'oz', 'kg', 'g', 'count', 'bunch'] as const).map((u) => <option key={u}>{u}</option>)}
-            </select>
-            <button onClick={logHarvest}>Log harvest</button>
+        {(server || pl.soilSensorEntity) && (
+          <div className="sq-disclosure-row">
+            <SoilSensorField bed={bed} pl={pl} probes={probes} onPlanned={onPlanned} />
           </div>
-          {harvested.length > 0 && <p className="small muted">{harvested.length} harvest{harvested.length > 1 ? 's' : ''} logged: {harvested.map((e) => `${e.qty} ${e.unit}`).join(', ')}</p>}
-        </>
-      )}
-      {(server || pl.soilSensorEntity) && <SoilSensorField bed={bed} pl={pl} probes={probes} onPlanned={onPlanned} />}
-      {/* Reference facts: worth a look while planning or standing by the bed, collapsed by default.
-          Clashes and sun shortfalls already show in Checks, so nothing that needs action hides in here. */}
-      <PlantGuideDisclosure
-        plant={plant}
-        summary={`Growing guide`}
-        hideDepth={!pl.plantedOn && how === 'direct'}
-        hideGerm={!pl.plantedOn && how === 'indoors'}
-      />
-      <button className="danger" onClick={() => removeWithUndo(scope.length > 1 ? `Deleted ${plant.name} (${fmtDate(iv.start)}) from ${scope.length} ${sqs} in ${bed.name}` : `Deleted ${plant.name} planting (${fmtDate(iv.start)}) from ${bed.name}`, withBed(bed.id, (b) => ({ ...b, plantings: b.plantings.filter((p) => !scopeIds.has(p.id)) })))}>{scope.length > 1 ? `Delete all ${scope.length} ${sqs}` : 'Delete planting'}</button>
-    </section>
+        )}
+        <div className="sq-disclosure-row">
+          <PlantGuideDisclosure
+            plant={plant}
+            summary="Growing guide"
+            hideDepth={!pl.plantedOn && how === 'direct'}
+            hideGerm={!pl.plantedOn && how === 'indoors'}
+          />
+        </div>
+        {followSection}
+      </div>
+
+      <div className="sq-delete-row">
+        <button className="link danger small" onClick={() => removeWithUndo(scope.length > 1 ? `Deleted ${plant.name} (${fmtDate(iv.start)}) from ${scope.length} ${sqs} in ${bed.name}` : `Deleted ${plant.name} planting (${fmtDate(iv.start)}) from ${bed.name}`, withBed(bed.id, (b) => ({ ...b, plantings: b.plantings.filter((p) => !scopeIds.has(p.id)) })))}>
+          {scope.length > 1 ? `Delete all ${scope.length} ${sqs}` : 'Delete planting'}
+        </button>
+      </div>
+    </div>
   );
 }
 
-function BedPanel({ bed, season, view, summary, updateBed, onCopyPlan }: {
+function BedPanel({ bed, season, view, summary, updateBed, onCopyPlan, collapsible = false, warnings, seasonStrip }: {
   bed: Bed; season: number; view: Date; summary: ReturnType<typeof bedSummary>; updateBed: (fn: (b: Bed) => Bed) => void;
   onCopyPlan: (plantings: BedPlanting[], to: number, text: string) => void;
+  collapsible?: boolean;
+  warnings?: ReturnType<typeof warningLines>;
+  seasonStrip?: ReactNode;
 }) {
   const { garden, setSelectedBedId, removeWithUndo, todayIso, todayDate } = useGarden();
-  // Start a season from another one's plan: same crops, squares and dates, with the rotation check run first.
   const [copy, setCopy] = useState<{ from: number; to: number } | null>(null);
   useEffect(() => setCopy(null), [season]);
   const copyPreview = useMemo(() => (copy ? copySeasonPlan(bed, garden.site, copy.from, copy.to, () => uid('pl')) : null), [copy, bed, garden.site]);
@@ -1462,7 +1731,6 @@ function BedPanel({ bed, season, view, summary, updateBed, onCopyPlan }: {
   const prevCount = annuals(season - 1);
   const soil = soilAdvice(bed, garden.site, season);
   const compost = compostNeeded(bed, 1);
-  // Filling from scratch only applies to a raised bed (or one set to raised-bed mix).
   const fill = bed.heightFt > 0 || bed.soil === 'raised-mix' ? bedFillMix(bed) : null;
   const outside = plantingsOutside(bed);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -1479,143 +1747,205 @@ function BedPanel({ bed, season, view, summary, updateBed, onCopyPlan }: {
       </select>
     </Field>
   );
-  return (
+
+  const planBody = (
     <>
-      <section className="card">
-        <div className="card-head"><h3>{bed.name}</h3><span className="muted small tabular">{summary.used} of {summary.area} squares in use on {fmtDate(view)}</span></div>
-        <Meter value={summary.used} max={summary.area} label="Squares in use" />
-        <h4>{season} plan</h4>
-        {summary.counts.size > 0 ? (
-          <ul className="counts">
-            {[...summary.counts].map(([id, n]) => (
-              <li key={id}><PlantIcon id={id} /> {PLANT_BY_ID[id].name} <b className="tabular">{n}</b></li>
-            ))}
-          </ul>
-        ) : <p className="muted small">Nothing planned yet. Pick a plant, then {click} the squares it should fill.</p>}
-        {summary.expectedLb > 0 && <p className="muted small">The {season} plan should yield about <b>{summary.expectedLb.toFixed(0)} lb</b>.</p>}
-        <div className="row gap wrap">
-          {due.length > 0 && (
-            <button className="primary" onClick={() => updateBed((b) => ({ ...b, plantings: b.plantings.map((p) => (due.some((d) => d.id === p.id) ? { ...p, plantedOn: todayIso } : p)) }))}>
-              Mark {due.length} due as planted today
-            </button>
-          )}
-          {!copy && hereCount === 0 && prevCount > 0 && (
-            <button className="primary" onClick={() => setCopy({ from: season - 1, to: season })} title={`Redraw the ${season - 1} plan for ${season}: same crops, squares and dates`}>Start from the {season - 1} plan…</button>
-          )}
-          {!copy && hereCount > 0 && (
-            <button className="small" onClick={() => setCopy({ from: season, to: season + 1 })} title={`Redraw this plan for ${season + 1}: same crops, squares and dates`}>Copy to {season + 1}…</button>
-          )}
-          {bed.plantings.some((p) => p.season === season) && (
-            <button className="danger small" onClick={() => removeWithUndo(`Cleared the ${season} plan from ${bed.name} (${bed.plantings.filter((p) => p.season === season).length} plantings)`, withBed(bed.id, (b) => ({ ...b, plantings: b.plantings.filter((p) => p.season !== season) })))}>Clear {season} plan</button>
-          )}
-        </div>
-        {copy && copyPreview && (
-          <div className="inset-note copy-plan" role="group" aria-label={`Copy the ${copy.from} plan to ${copy.to}`}>
-            <b>Copy the {copy.from} plan to {copy.to}</b>
-            {copyPreview.plantings.length > 0 ? (
-              <>
-                <span className="small">{copyPreview.plantings.length} planting{copyPreview.plantings.length > 1 ? 's go' : ' goes'} into the same square{copyPreview.plantings.length > 1 ? 's' : ''} on the same dates, as planned (nothing is marked planted).{copyPreview.skipped > 0 ? ` ${copyPreview.skipped} ${copyPreview.skipped > 1 ? 'are' : 'is'} left out: the squares are already taken in ${copy.to}, or no longer fit the bed.` : ''}</span>
-                {copyPreview.repeatCount > 0 ? (
-                  <Status tone="warning">
-                    {copyPreview.repeatCount} of them would repeat a crop family too soon in the same squares: {copyPreview.repeats.map((r) => `${r.label} (${r.n}, wait ${r.years} year${r.years > 1 ? 's' : ''})`).join(', ')}. They are copied anyway and marked ! on the grid, so you can move or swap them.
-                  </Status>
-                ) : <Status tone="good">No crop family repeats too soon in the same squares.</Status>}
-              </>
-            ) : (
-              <span className="small">Nothing to copy: {copyPreview.skipped > 0 ? `the squares are already taken in ${copy.to}.` : `${copy.from} has no annual crops in this bed.`}</span>
-            )}
-            <div className="row gap wrap">
-              {copyPreview.plantings.length > 0 && (
-                <button className="primary" onClick={() => {
-                  const n = copyPreview.plantings.length;
-                  onCopyPlan(copyPreview.plantings, copy.to, `Copied ${n} planting${n > 1 ? 's' : ''} from ${copy.from} to ${copy.to} in ${bed.name}${copyPreview.repeatCount ? ` · ${copyPreview.repeatCount} to rotate` : ''}`);
-                  setCopy(null);
-                }}>Copy {copyPreview.plantings.length} planting{copyPreview.plantings.length > 1 ? 's' : ''}</button>
-              )}
-              <button onClick={() => setCopy(null)}>Cancel</button>
-            </div>
-          </div>
-        )}
-      </section>
-
-      <details className="card" open={detailsOpen || outside.length > 0} onToggle={(e) => setDetailsOpen(e.currentTarget.open)}>
-        <summary>Bed details</summary>
-        <div className="grid2">
-          <Field label="Name"><input value={bed.name} onChange={(e) => updateBed((b) => ({ ...b, name: e.target.value }))} /></Field>
-          <Field label="Soil depth"><NumberInput value={bed.soilDepthIn} min={4} max={36} suffix="in" onChange={(v) => updateBed((b) => ({ ...b, soilDepthIn: v }))} /></Field>
-          {/* Committed on blur/Enter (typing "12" must not pass through "1"); plantings that no longer
-              fit are kept and flagged below, not deleted, so making the bed bigger again restores them. */}
-          <Field label="Width"><NumberInput value={bed.widthFt} min={1} max={20} suffix="ft" onChange={(v) => updateBed((b) => ({ ...b, widthFt: Math.round(v) }))} /></Field>
-          <Field label="Length"><NumberInput value={bed.lengthFt} min={1} max={40} suffix="ft" onChange={(v) => updateBed((b) => ({ ...b, lengthFt: Math.round(v) }))} /></Field>
-        </div>
-        {outside.length > 0 && (
-          <div className="inset-note">
-            <Status tone="critical">{outside.length} planting{outside.length > 1 ? 's' : ''} no longer fit this {Math.round(bed.widthFt)}×{Math.round(bed.lengthFt)} ft bed.</Status>
-            <div className="row gap wrap">
-              <button className="small danger" onClick={() => removeWithUndo(`Removed ${outside.length} planting${outside.length > 1 ? 's' : ''} that didn’t fit ${bed.name}`, withBed(bed.id, (b) => ({ ...b, plantings: b.plantings.filter((p) => !outside.some((o) => o.id === p.id)) })))}>Remove them</button>
-              <span className="muted small">or make the bed bigger again to keep them.</span>
-            </div>
-          </div>
-        )}
-        <Field label="Soil">
-          <select value={bed.soil} onChange={(e) => updateBed((b) => ({ ...b, soil: e.target.value as SoilType }))}>
-            {Object.entries(SOILS).map(([k, s]) => <option key={k} value={k}>{s.label}</option>)}
-          </select>
-        </Field>
-        <label className="row gap"><input type="checkbox" checked={bed.mulched} onChange={(e) => updateBed((b) => ({ ...b, mulched: e.target.checked }))} /> Mulched</label>
-        {bed.analysis && <p className="small">Season sun: <b>{bed.analysis.sunHours.toFixed(1)} h/day</b> · daily light {bed.analysis.dli.toFixed(0)} mol/m²</p>}
-        <button className="danger small" onClick={() => {
-          removeWithUndo(`Deleted ${bed.name} and everything planned in it`, (g) => ({ ...g, beds: g.beds.filter((b) => b.id !== bed.id) }));
-          setSelectedBedId(null);
-        }}>Delete bed</button>
-      </details>
-
-      <details className="card" open={!!soil.amendment || adding}>
-        <summary><span>Soil <span className="muted small">{soil.test ? `· pH ${soil.test.ph}` : '· no test yet'}</span></span></summary>
-        {soil.test && <p className="small">Last test {fmtDate(soil.test.date, { month: 'short', day: 'numeric', year: 'numeric' })}: pH <b>{soil.test.ph}</b>{soil.test.organicMatterPct != null ? ` · OM ${soil.test.organicMatterPct}%` : ''}{soil.test.n ? ` · N ${soil.test.n}` : ''}{soil.test.p ? ` · P ${soil.test.p}` : ''}{soil.test.k ? ` · K ${soil.test.k}` : ''}</p>}
-        <ul className="warnings">
-          {soil.advice.map((a, i) => <li key={i}><Status tone={a.level === 'good' ? 'good' : a.level === 'warn' ? 'warning' : 'info'}>{a.message}</Status></li>)}
+      <div className="row between small muted tabular">
+        <span>{summary.used}/{summary.area} sq in use on {fmtDate(view)}</span>
+        {summary.expectedLb > 0 && <span>~{summary.expectedLb.toFixed(0)} lb expected</span>}
+      </div>
+      <Meter value={summary.used} max={summary.area} label="Squares in use" />
+      {summary.counts.size > 0 ? (
+        <ul className="counts">
+          {[...summary.counts].map(([id, n]) => (
+            <li key={id}><PlantIcon id={id} /> {PLANT_BY_ID[id].name} <b className="tabular">{n}</b></li>
+          ))}
         </ul>
-        {soil.amendment && (
-          <p className="small"><b>{soil.amendment.product === 'lime' ? 'Raise' : 'Lower'} pH to {soil.target?.target}:</b> {soil.amendment.lbTotal.toFixed(1)} lb {soil.amendment.product} for this bed ({soil.amendment.lbPer100SqFt.toFixed(1)} lb / 100 sq ft). {soil.amendment.note}</p>
+      ) : <p className="muted small">Nothing planned yet.</p>}
+      <div className="row gap wrap">
+        {due.length > 0 && (
+          <button className="primary small" onClick={() => updateBed((b) => ({ ...b, plantings: b.plantings.map((p) => (due.some((d) => d.id === p.id) ? { ...p, plantedOn: todayIso } : p)) }))}>
+            Mark {due.length} due planted
+          </button>
         )}
-        <p className="small muted">1" compost top-dressing: {compost.cuft.toFixed(1)} cu ft (≈ {compost.bags} one-cubic-foot bags).</p>
-        {fill && fill.cuft > 0 && (
-          <p className="small muted">Filling it new ({bed.soilDepthIn}" of Mel’s mix): {fill.cuft.toFixed(1)} cu ft — {fill.each.toFixed(1)} cu ft each of compost (≈ {fill.compostBags} one-cubic-foot bags), peat moss or coir, and coarse vermiculite (≈ {fill.vermiculiteBags} four-cubic-foot bag{fill.vermiculiteBags > 1 ? 's' : ''}).</p>
+        {!copy && hereCount === 0 && prevCount > 0 && (
+          <button className="primary small" onClick={() => setCopy({ from: season - 1, to: season })} title={`Redraw the ${season - 1} plan for ${season}`}>Start from {season - 1}…</button>
         )}
-        {!adding ? <button onClick={() => setAdding(true)}>Record soil test</button> : (
-          <div className="card inset">
-            <div className="grid2">
-              <Field label="pH"><NumberInput value={ph} step={0.1} min={3} max={10} onChange={setPh} /></Field>
-              <Field label="Organic matter"><NumberInput value={om ?? NaN} step={0.5} min={0} max={80} suffix="%" onChange={setOm} /></Field>
-              {lvl('n', 'Nitrogen')}
-              {lvl('p', 'Phosphorus')}
-              {lvl('k', 'Potassium')}
-            </div>
-            <div className="row gap">
-              <button className="primary" onClick={() => { updateBed((b) => ({ ...b, soilTests: [...(b.soilTests ?? []), { date: todayIso, ph, organicMatterPct: om, ...npk }] })); setAdding(false); }}>Save test</button>
-              <button onClick={() => setAdding(false)}>Cancel</button>
-            </div>
+        {!copy && hereCount > 0 && (
+          <button className="small" onClick={() => setCopy({ from: season, to: season + 1 })} title={`Redraw this plan for ${season + 1}`}>Copy to {season + 1}…</button>
+        )}
+        {bed.plantings.some((p) => p.season === season) && (
+          <button className="danger small" onClick={() => removeWithUndo(`Cleared the ${season} plan from ${bed.name} (${bed.plantings.filter((p) => p.season === season).length} plantings)`, withBed(bed.id, (b) => ({ ...b, plantings: b.plantings.filter((p) => p.season !== season) })))}>Clear {season}</button>
+        )}
+      </div>
+      {copy && copyPreview && (
+        <div className="inset-note copy-plan" role="group" aria-label={`Copy the ${copy.from} plan to ${copy.to}`}>
+          <b>Copy {copy.from} plan to {copy.to}</b>
+          {copyPreview.plantings.length > 0 ? (
+            <>
+              <span className="small">{copyPreview.plantings.length} planting{copyPreview.plantings.length > 1 ? 's' : ''} copied as planned.{copyPreview.skipped > 0 ? ` ${copyPreview.skipped} skipped (busy or outside bed).` : ''}</span>
+              {copyPreview.repeatCount > 0 ? (
+                <Status tone="warning">
+                  {copyPreview.repeatCount} repeat a crop family too soon: {copyPreview.repeats.map((r) => `${r.label} (${r.n}, wait ${r.years}y)`).join(', ')}. Marked ! on the grid.
+                </Status>
+              ) : <Status tone="good">No crop family repeats too soon.</Status>}
+            </>
+          ) : (
+            <span className="small">Nothing to copy: {copyPreview.skipped > 0 ? `squares are taken in ${copy.to}.` : `${copy.from} has no annual crops.`}</span>
+          )}
+          <div className="row gap wrap">
+            {copyPreview.plantings.length > 0 && (
+              <button className="primary small" onClick={() => {
+                const n = copyPreview.plantings.length;
+                onCopyPlan(copyPreview.plantings, copy.to, `Copied ${n} planting${n > 1 ? 's' : ''} from ${copy.from} to ${copy.to} in ${bed.name}${copyPreview.repeatCount ? ` · ${copyPreview.repeatCount} to rotate` : ''}`);
+                setCopy(null);
+              }}>Copy {copyPreview.plantings.length}</button>
+            )}
+            <button className="small" onClick={() => setCopy(null)}>Cancel</button>
           </div>
-        )}
-      </details>
+        </div>
+      )}
     </>
+  );
+
+  const planSummaryText = summary.counts.size > 0
+    ? `${summary.counts.size} crop${summary.counts.size === 1 ? '' : 's'}${summary.expectedLb > 0 ? ` · ~${summary.expectedLb.toFixed(0)} lb` : ''}`
+    : `${summary.used}/${summary.area} sq`;
+  const hasCriticalWarn = !!warnings?.some((w) => w.level === 'bad');
+
+  return (
+    <div className="bed-panel-stack">
+      {collapsible ? (
+        <details className="hairline-disclosure" open={!!copy || due.length > 0}>
+          <summary>
+            <span>{season} plan</span>
+            <span className="muted small tabular">{planSummaryText}</span>
+          </summary>
+          <div className="hd-body">{planBody}</div>
+        </details>
+      ) : (
+        <section className="section">
+          <div className="section-head">
+            <h3>{bed.name} · {season} plan</h3>
+          </div>
+          {planBody}
+        </section>
+      )}
+
+      {collapsible && seasonStrip && (
+        <details className="hairline-disclosure">
+          <summary>
+            <span>{bed.name} through {season}</span>
+            <span className="muted small">timeline</span>
+          </summary>
+          <div className="hd-body">{seasonStrip}</div>
+        </details>
+      )}
+
+      {collapsible && warnings && warnings.length > 0 && (
+        <details className="hairline-disclosure" open={hasCriticalWarn}>
+          <summary>
+            <span>Checks for {season}</span>
+            <Status tone={hasCriticalWarn ? 'critical' : 'warning'}>{warnings.length} warning{warnings.length === 1 ? '' : 's'}</Status>
+          </summary>
+          <div className="hd-body">
+            <ChecksCard season={season} lines={warnings} embedded />
+          </div>
+        </details>
+      )}
+
+      <details className="hairline-disclosure" open={detailsOpen || outside.length > 0} onToggle={(e) => setDetailsOpen(e.currentTarget.open)}>
+        <summary>
+          <span>Bed details</span>
+          <span className="muted small tabular">{bed.widthFt}×{bed.lengthFt} · {(SOILS[bed.soil]?.label ?? bed.soil).split(' (')[0]}</span>
+        </summary>
+        <div className="hd-body">
+          <div className="grid2">
+            <Field label="Name"><input value={bed.name} onChange={(e) => updateBed((b) => ({ ...b, name: e.target.value }))} /></Field>
+            <Field label="Soil depth"><NumberInput value={bed.soilDepthIn} min={4} max={36} suffix="in" onChange={(v) => updateBed((b) => ({ ...b, soilDepthIn: v }))} /></Field>
+            <Field label="Width"><NumberInput value={bed.widthFt} min={1} max={20} suffix="ft" onChange={(v) => updateBed((b) => ({ ...b, widthFt: Math.round(v) }))} /></Field>
+            <Field label="Length"><NumberInput value={bed.lengthFt} min={1} max={40} suffix="ft" onChange={(v) => updateBed((b) => ({ ...b, lengthFt: Math.round(v) }))} /></Field>
+          </div>
+          {outside.length > 0 && (
+            <div className="inset-note">
+              <Status tone="critical">{outside.length} planting{outside.length > 1 ? 's' : ''} no longer fit this {Math.round(bed.widthFt)}×{Math.round(bed.lengthFt)} ft bed.</Status>
+              <div className="row gap wrap">
+                <button className="small danger" onClick={() => removeWithUndo(`Removed ${outside.length} planting${outside.length > 1 ? 's' : ''} that didn’t fit ${bed.name}`, withBed(bed.id, (b) => ({ ...b, plantings: b.plantings.filter((p) => !outside.some((o) => o.id === p.id)) })))}>Remove them</button>
+                <span className="muted small">or make the bed bigger again to keep them.</span>
+              </div>
+            </div>
+          )}
+          <Field label="Soil">
+            <select value={bed.soil} onChange={(e) => updateBed((b) => ({ ...b, soil: e.target.value as SoilType }))}>
+              {Object.entries(SOILS).map(([k, s]) => <option key={k} value={k}>{s.label}</option>)}
+            </select>
+          </Field>
+          <label className="row gap"><input type="checkbox" checked={bed.mulched} onChange={(e) => updateBed((b) => ({ ...b, mulched: e.target.checked }))} /> Mulched</label>
+          {bed.analysis && <p className="small muted" style={{ margin: 0 }}>Season sun: <b>{bed.analysis.sunHours.toFixed(1)} h/day</b> · DLI {bed.analysis.dli.toFixed(0)} mol/m²</p>}
+          <button className="danger small" style={{ alignSelf: 'flex-start' }} onClick={() => {
+            removeWithUndo(`Deleted ${bed.name} and everything planned in it`, (g) => ({ ...g, beds: g.beds.filter((b) => b.id !== bed.id) }));
+            setSelectedBedId(null);
+          }}>Delete bed</button>
+        </div>
+      </details>
+
+      <details className="hairline-disclosure" open={!!soil.amendment || adding}>
+        <summary>
+          <span>Soil</span>
+          <span className="muted small tabular">{soil.test ? `pH ${soil.test.ph}` : 'no test yet'}</span>
+        </summary>
+        <div className="hd-body">
+          {soil.test && <p className="small" style={{ margin: 0 }}>Last test {fmtDate(soil.test.date, { month: 'short', day: 'numeric', year: 'numeric' })}: pH <b>{soil.test.ph}</b>{soil.test.organicMatterPct != null ? ` · OM ${soil.test.organicMatterPct}%` : ''}{soil.test.n ? ` · N ${soil.test.n}` : ''}{soil.test.p ? ` · P ${soil.test.p}` : ''}{soil.test.k ? ` · K ${soil.test.k}` : ''}</p>}
+          <ul className="warnings">
+            {soil.advice.map((a, i) => <li key={i}><Status tone={a.level === 'good' ? 'good' : a.level === 'warn' ? 'warning' : 'info'}>{a.message}</Status></li>)}
+          </ul>
+          {soil.amendment && (
+            <p className="small" style={{ margin: 0 }}><b>{soil.amendment.product === 'lime' ? 'Raise' : 'Lower'} pH to {soil.target?.target}:</b> {soil.amendment.lbTotal.toFixed(1)} lb {soil.amendment.product} ({soil.amendment.lbPer100SqFt.toFixed(1)} lb/100 sq ft). {soil.amendment.note}</p>
+          )}
+          <p className="small muted" style={{ margin: 0 }}>1" compost top-dressing: {compost.cuft.toFixed(1)} cu ft (≈ {compost.bags} bags).</p>
+          {fill && fill.cuft > 0 && (
+            <p className="small muted" style={{ margin: 0 }}>New fill ({bed.soilDepthIn}" Mel’s mix): {fill.cuft.toFixed(1)} cu ft — {fill.each.toFixed(1)} cu ft each of compost (≈ {fill.compostBags} bags), peat/coir, and vermiculite (≈ {fill.vermiculiteBags} bag{fill.vermiculiteBags > 1 ? 's' : ''}).</p>
+          )}
+          {!adding ? <button className="small" style={{ alignSelf: 'flex-start' }} onClick={() => setAdding(true)}>Record soil test</button> : (
+            <div className="inset-note">
+              <div className="grid2">
+                <Field label="pH"><NumberInput value={ph} step={0.1} min={3} max={10} onChange={setPh} /></Field>
+                <Field label="Organic matter"><NumberInput value={om ?? NaN} step={0.5} min={0} max={80} suffix="%" onChange={setOm} /></Field>
+                {lvl('n', 'Nitrogen')}
+                {lvl('p', 'Phosphorus')}
+                {lvl('k', 'Potassium')}
+              </div>
+              <div className="row gap">
+                <button className="primary small" onClick={() => { updateBed((b) => ({ ...b, soilTests: [...(b.soilTests ?? []), { date: todayIso, ph, organicMatterPct: om, ...npk }] })); setAdding(false); }}>Save test</button>
+                <button className="small" onClick={() => setAdding(false)}>Cancel</button>
+              </div>
+            </div>
+          )}
+        </div>
+      </details>
+    </div>
   );
 }
 
 /** The season's checks, one line per crop or pair; the first few shown. */
-function ChecksCard({ season, lines }: { season: number; lines: ReturnType<typeof warningLines> }) {
+function ChecksCard({ season, lines, embedded = false }: { season: number; lines: ReturnType<typeof warningLines>; embedded?: boolean }) {
   const [all, setAll] = useState(false);
   const shown = all ? lines : lines.slice(0, 4);
-  return (
-    <section className="card">
-      <h4>Checks for {season}</h4>
+  const body = (
+    <>
       <ul className="warnings">
         {shown.map((wn, i) => (
           <li key={i}><Status tone={wn.level === 'bad' ? 'critical' : wn.level === 'warn' ? 'warning' : 'info'}><span>{wn.message}{wn.count > 1 ? <span className="muted"> · {wn.count} squares</span> : null}</span></Status></li>
         ))}
       </ul>
       {lines.length > 4 && <button className="link small" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show ${lines.length - 4} more`}</button>}
+    </>
+  );
+  if (embedded) return body;
+  return (
+    <section className="section">
+      <div className="section-head"><h3>Checks for {season}</h3></div>
+      {body}
     </section>
   );
 }
