@@ -111,7 +111,7 @@ export function HelpTip({ label, children }: { label: string; children: ReactNod
   const wrapRef = useRef<HTMLSpanElement>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
   const popRef = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; top: number; maxHeight: number } | null>(null);
+  const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number; maxHeight: number } | null>(null);
 
   useLayoutEffect(() => {
     if (!open || !btnRef.current || !popRef.current) return;
@@ -122,12 +122,12 @@ export function HelpTip({ label, children }: { label: string; children: ReactNod
     const left = Math.max(8, Math.min(b.right - p.width, vw - p.width - 8));
     const below = vh - (b.bottom + 6) - 8;
     const above = b.top - 6 - 8;
-    if (p.height <= below || below >= above) {
-      const top = b.bottom + 6;
-      setPos({ left, top, maxHeight: Math.max(160, vh - top - 8) });
+    // Content can grow after it opens (a growing guide inside), so a short popover only goes below when
+    // there is some room to spare there; above the button it hangs from the bottom and grows upwards.
+    if (below >= above || below >= Math.max(p.height, Math.min(320, above))) {
+      setPos({ left, top: b.bottom + 6, maxHeight: Math.max(160, below) });
     } else {
-      const top = Math.max(8, b.top - p.height - 6);
-      setPos({ left, top, maxHeight: Math.max(160, b.top - top - 6) });
+      setPos({ left, bottom: vh - b.top + 6, maxHeight: Math.max(160, above) });
     }
   }, [open]);
 
@@ -139,20 +139,24 @@ export function HelpTip({ label, children }: { label: string; children: ReactNod
     const onDown = (e: PointerEvent) => {
       if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
     };
+    // Escape closes only this popover: taken on the way down, before the page or a sheet acts on it.
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false);
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      setOpen(false);
+      btnRef.current?.focus();
     };
     const onScroll = (e: Event) => {
       if (!popRef.current?.contains(e.target as Node)) setOpen(false);
     };
     const onResize = () => setOpen(false);
     document.addEventListener('pointerdown', onDown, true);
-    window.addEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
     window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', onResize);
     return () => {
       document.removeEventListener('pointerdown', onDown, true);
-      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', onResize);
     };
@@ -177,7 +181,7 @@ export function HelpTip({ label, children }: { label: string; children: ReactNod
           className="help-tip-pop small"
           role="dialog"
           aria-label={label}
-          style={pos ? { left: pos.left, top: pos.top, maxHeight: pos.maxHeight } : { left: 0, top: 0, visibility: 'hidden' }}
+          style={pos ? { left: pos.left, top: pos.top ?? 'auto', bottom: pos.bottom, maxHeight: pos.maxHeight } : { left: 0, top: 0, visibility: 'hidden' }}
         >
           {children}
         </div>

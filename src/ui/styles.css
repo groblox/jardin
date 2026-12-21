@@ -773,8 +773,9 @@ code { overflow-wrap: anywhere; }
 @media (max-width: 900px) {
   .table.stack td.st-title { order: 1; }
   .table.stack td.st-aside { order: 2; }
-  .table.stack td[data-label='Planted'] { order: 3; }
-  .table.stack td[data-label='Ready'] { order: 4; text-align: right; }
+  /* The figures follow the crop's name (unordered, they would sit above it). */
+  .table.stack td[data-label] { order: 3; text-align: left; }
+  .table.stack td[data-label='Seeds'] { text-align: right; }
   .table.stack td.st-wide { order: 5; }
 }
 @media (max-width: 700px), (max-width: 900px) and (max-height: 500px) {

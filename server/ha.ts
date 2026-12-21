@@ -43,8 +43,13 @@ export async function loadHaConfig() {
   cfg = { url: process.env.HA_URL ?? saved.url, token: process.env.HA_TOKEN ?? saved.token };
 }
 
-export async function saveHaConfig(next: HaConfig) {
-  cfg = { url: next.url?.replace(/\/+$/, ''), token: next.token || cfg.token };
+export async function saveHaConfig(next: { url?: unknown; token?: unknown }) {
+  const bad = (message: string) => Object.assign(new Error(message), { status: 400 });
+  if (next.url != null && typeof next.url !== 'string') throw bad('The Home Assistant address must be text');
+  if (next.token != null && typeof next.token !== 'string') throw bad('The access token must be text');
+  const url = next.url?.trim().replace(/\/+$/, '');
+  if (url && !/^https?:\/\/[^/\s]+/i.test(url)) throw bad('The Home Assistant address must start with http:// or https://');
+  cfg = { url, token: next.token?.trim() || cfg.token };
   await writeJson('secrets.json', cfg);
 }
 
@@ -61,14 +66,26 @@ function endpoint(): { base: string; token: string } {
 
 async function ha(path: string, init: RequestInit = {}): Promise<any> {
   const { base, token } = endpoint();
-  const res = await fetch(`${base}/api${path}`, {
-    ...init,
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...(init.headers ?? {}) },
-    signal: AbortSignal.timeout(10000),
-  });
-  if (!res.ok) throw new Error(`Home Assistant ${res.status}: ${(await res.text()).slice(0, 200)}`);
-  const text = await res.text();
-  return text ? JSON.parse(text) : null;
+  let res: Response;
+  let text: string;
+  try {
+    res = await fetch(`${base}/api${path}`, {
+      ...init,
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', ...(init.headers ?? {}) },
+      signal: AbortSignal.timeout(10000),
+    });
+    text = await res.text();
+  } catch (e: any) {
+    // "fetch failed" says nothing to the gardener. The token is never part of the message.
+    const why = e?.name === 'TimeoutError' ? `Home Assistant at ${base} didn’t answer within 10 seconds` : `Can’t reach Home Assistant at ${base}`;
+    throw Object.assign(new Error(why), { status: 502 });
+  }
+  if (!res.ok) throw Object.assign(new Error(`Home Assistant ${res.status}: ${text.slice(0, 200)}`), { status: 502 });
+  try {
+    return text ? JSON.parse(text) : null;
+  } catch {
+    throw Object.assign(new Error(`${base} answered, but not like Home Assistant. Check the address.`), { status: 502 });
+  }
 }
 
 // ---------- demo simulation ----------

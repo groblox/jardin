@@ -8,7 +8,7 @@ import { useFrostEstimate } from '../frost.ts';
 import { fmtDate } from '../../core/util.ts';
 import { HelpTip, PageHeader } from '../components/Page.tsx';
 import { StatusCard } from '../components/StatusCard.tsx';
-import { migrateGarden, sampleGarden, withFrostDates } from '../../core/defaults.ts';
+import { gardenProblem, migrateGarden, sampleGarden, withFrostDates } from '../../core/defaults.ts';
 import { sunTimes } from '../../core/solar.ts';
 import { Field, NumberInput, Status } from '../components/Field.tsx';
 import { fmtTime } from '../format.ts';
@@ -252,6 +252,7 @@ function HaSection() {
   const [url, setUrl] = useState('');
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
+  const [saveErr, setSaveErr] = useState<string | null>(null);
   useEffect(() => {
     if (server) api.haStatus().then((s) => { setStatus(s); setUrl(s.url ?? ''); }, () => setStatus({ mode: 'manual', ok: false, error: 'The Jardin server didn’t answer' }));
   }, [server]);
@@ -266,9 +267,12 @@ function HaSection() {
   }
   const save = async () => {
     setBusy(true);
+    setSaveErr(null);
     try {
       setStatus(await api.haConfig(url, token));
       setToken('');
+    } catch (e: any) {
+      setSaveErr(e.message);
     } finally {
       setBusy(false);
     }
@@ -289,6 +293,7 @@ function HaSection() {
             <Field label="Long-lived access token" hint="Profile → Security → Long-lived access tokens. Stored only on the Jardin server."><input type="password" value={token} placeholder={status?.mode === 'manual' ? '•••••• (saved)' : ''} onChange={(e) => setToken(e.target.value)} autoComplete="off" /></Field>
           </div>
           <button className="primary small" onClick={save} disabled={busy || !url}>Save &amp; test</button>
+          {saveErr && <Status tone="critical">{saveErr}</Status>}
         </>
       )}
       <p className="muted small">Valves can be any <code>switch.*</code>, <code>valve.*</code> or <code>input_boolean.*</code>. Jardin turns valves off after every run and on restart; add an HA max-run automation as a second safety net.</p>
@@ -477,7 +482,8 @@ function Backups({ list, err: loadErr, onLoad }: { list: BackupInfo[] | null; er
     setRestoreErr(null);
     try {
       const g = await api.backup(b.name);
-      if (g?.version !== 1 || !g.site || !Array.isArray(g.beds)) throw new Error('That backup is not a valid garden file');
+      const problem = gardenProblem(g);
+      if (problem) throw new Error(`That backup can’t be restored: ${problem}`);
       update(() => migrateGarden(g));
     } catch (e: any) {
       setRestoreErr(e.message);

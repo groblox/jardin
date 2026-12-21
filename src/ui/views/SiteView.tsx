@@ -1626,7 +1626,7 @@ function YardStep({ tracing, startTrace }: { tracing: boolean; startTrace: () =>
                 <p>Then drag the photo so your yard fills the outline. If the lot lines aren't straight up-and-across, turn the photo:</p>
                 <div className="row gap">
                   <input className="grow" type="range" min={-180} max={180} step={1} value={rot} onChange={(e) => rotate(+e.target.value)} aria-label="Turn the photo" />
-                  <NumberInput value={rot} min={-180} max={180} suffix="°" onChange={rotate} />
+                  <NumberInput value={rot} min={-180} max={180} suffix="°" label="Photo rotation in degrees" onChange={rotate} />
                 </div>
               </details>
             </>
@@ -1800,7 +1800,7 @@ function SunStep({ mode, setMode, shadowDate, setShadowDate, shadowMin, setShado
               {PERIODS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
             </select>
           </Field>
-          {sun.period === 'date' && <input type="date" value={sun.date} onChange={(e) => setSunPeriod('date', e.target.value)} aria-label="Date" />}
+          {sun.period === 'date' && <input type="date" value={sun.date} onChange={(e) => e.target.value && setSunPeriod('date', e.target.value)} aria-label="Date" />}
           {sun.computing && <p className="small muted">Working it out… {Math.round(sun.progress * 100)}%</p>}
           <ul className="sun-key small">
             <li><b>Inside the solid line — 6 h or more:</b> full sun. Tomatoes, peppers, squash, beans, most herbs.</li>
@@ -1812,7 +1812,7 @@ function SunStep({ mode, setMode, shadowDate, setShadowDate, shadowMin, setShado
       ) : (
         <>
           <div className="grid2">
-            <Field label="Date"><input type="date" value={shadowDate} onChange={(e) => setShadowDate(e.target.value)} /></Field>
+            <Field label="Date"><input type="date" value={shadowDate} onChange={(e) => e.target.value && setShadowDate(e.target.value)} /></Field>
             <Field label="Time"><span className="tabular">{hhmm(shadowMin)}{!sunUp && ' — sun is down'}</span></Field>
           </div>
           <input type="range" min={0} max={1439} step={5} value={shadowMin} onChange={(e) => setShadowMin(+e.target.value)} aria-label="Time of day" className="full" />

@@ -1,8 +1,8 @@
 // Garden journal helpers: harvest totals vs. expectations, and per-crop records.
 import type { Garden, JournalEntry } from './types.ts';
 import { PLANT_BY_ID } from './plants.ts';
-import { seasonFor } from './schedule.ts';
-import { addDays, isoDate } from './util.ts';
+import { seasonOfDate } from './succession.ts';
+import { parseIso } from './util.ts';
 
 const TO_LB: Record<string, number> = { lb: 1, oz: 1 / 16, kg: 2.20462, g: 0.00220462 };
 
@@ -21,11 +21,11 @@ export interface CropYield {
   expectedLb: number;
 }
 
-/** Harvest totals per crop for a season's date range, with expected yield from the plan. */
+/**
+ * Harvest totals per crop for a season, with expected yield from the plan. A harvest counts towards
+ * one season only, by the same rule as the Journal's entry list and total (`seasonOfDate`).
+ */
 export function seasonYields(garden: Garden, season: number): CropYield[] {
-  const s = seasonFor(garden.site, season);
-  const from = isoDate(addDays(s.lastFrost, -150));
-  const to = isoDate(addDays(s.firstFrost, 150));
   const by = new Map<string, CropYield>();
   const get = (id: string) => {
     if (!by.has(id)) by.set(id, { plantId: id, harvestedLb: 0, harvestedCount: 0, entries: 0, squares: 0, expectedLb: 0 });
@@ -40,7 +40,7 @@ export function seasonYields(garden: Garden, season: number): CropYield[] {
       y.expectedLb += plant.yieldLbPerSqFt * plant.span * plant.span;
     }
   for (const e of garden.journal) {
-    if (e.kind !== 'harvest' || e.date < from || e.date > to) continue;
+    if (e.kind !== 'harvest' || seasonOfDate(garden.site, parseIso(e.date)) !== season) continue;
     const id = e.plantId ?? garden.beds.flatMap((b) => b.plantings).find((p) => p.id === e.plantingId)?.plantId;
     if (!id) continue;
     const y = get(id);

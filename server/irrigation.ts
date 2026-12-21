@@ -1,7 +1,7 @@
 // Irrigation controller: manual runs with guaranteed shut-off, and automatic watering
 // driven by the shared water-balance model + live soil moisture readings.
 import type { Bed, Garden, IrrigationEvent } from '../src/core/types.ts';
-import { evaluateBed, depthForMinutes } from '../src/core/water.ts';
+import { evaluateBed, depthForMinutes, isValveEntity, MAX_MANUAL_MIN } from '../src/core/water.ts';
 import { mmToIn, uid } from '../src/core/util.ts';
 import { readJson, writeJson } from './store.ts';
 import { readSensor, setSwitch } from './ha.ts';
@@ -29,15 +29,16 @@ interface IrrigationState {
   active: ActiveRun[];
   decisions: Record<string, Decision>;
   lastAutoDate: Record<string, string>;
+  /** Valves that may have opened although the start failed: closed as soon as Home Assistant answers. */
+  mustClose: string[];
 }
 
-const MAX_MANUAL_MIN = 120;
 const bad = (message: string) => Object.assign(new Error(message), { status: 400 });
 /** Beds whose valve is being opened right now (so a second start can't slip in while HA answers). */
 const starting = new Set<string>();
 /** Runs whose valve is being closed right now → the close in progress. */
 const closing = new Map<ActiveRun, Promise<boolean>>();
-let state: IrrigationState = { events: [], active: [], decisions: {}, lastAutoDate: {} };
+let state: IrrigationState = { events: [], active: [], decisions: {}, lastAutoDate: {}, mustClose: [] };
 let getGarden: () => Garden;
 
 const save = () => writeJson('irrigation.json', state);
@@ -60,6 +61,15 @@ async function enforceShutoff() {
   const now = Date.now();
   const due = state.active.filter((r) => Date.parse(r.endsAt) <= now);
   for (const run of due) await finishRun(run, Date.parse(run.endsAt));
+  for (const entity of [...state.mustClose]) {
+    try {
+      await setSwitch(entity, false);
+    } catch {
+      continue; // still unreachable: next pass
+    }
+    state.mustClose = state.mustClose.filter((e) => e !== entity);
+    await save();
+  }
 }
 
 /**
@@ -103,26 +113,36 @@ export async function startRun(bedId: string, minutes: number, source: 'manual' 
   if (!bed) throw bad('Unknown bed');
   const entity = bed.irrigation.valveEntity;
   if (!entity) throw bad('No valve entity configured for this bed');
+  if (!isValveEntity(entity)) throw bad(`${entity} isn’t a valve: use a switch.*, valve.* or input_boolean.* entity`);
   if (starting.has(bedId) || state.active.some((r) => r.bedId === bedId)) throw bad('Already watering');
+  // Two beds on one valve: the first run to end would close it under the other.
+  if (starting.has(entity) || state.active.some((r) => r.entity === entity)) throw bad('That valve is already open for another bed');
   const cap = source === 'auto' ? bed.irrigation.maxMinutes : MAX_MANUAL_MIN;
-  const mins = Math.min(Number.isFinite(cap) && cap > 0 ? cap : MAX_MANUAL_MIN, Math.max(0.5, minutes));
+  const mins = Math.min(MAX_MANUAL_MIN, Number.isFinite(cap) && cap > 0 ? cap : MAX_MANUAL_MIN, Math.max(0.5, minutes));
   starting.add(bedId);
+  starting.add(entity);
   try {
     try {
       await setSwitch(entity, true);
     } catch (e) {
-      // It may or may not have opened: make sure it's shut before reporting the failure.
-      await setSwitch(entity, false).catch(() => {});
+      // It may or may not have opened: make sure it's shut before reporting the failure, and if that
+      // can't be done either, keep trying.
+      await setSwitch(entity, false).catch(async () => {
+        if (!state.mustClose.includes(entity)) state.mustClose.push(entity);
+        await save().catch(console.error);
+      });
       throw e;
     }
     const start = new Date();
     const run: ActiveRun = { bedId, entity, start: start.toISOString(), endsAt: new Date(start.getTime() + mins * 60000).toISOString(), minutes: mins, source };
     state.active.push(run);
+    state.mustClose = state.mustClose.filter((e) => e !== entity); // this run closes it now
     setTimeout(() => enforceShutoff().catch(console.error), mins * 60000 + 500);
     await save();
     return run;
   } finally {
     starting.delete(bedId);
+    starting.delete(entity);
   }
 }
 

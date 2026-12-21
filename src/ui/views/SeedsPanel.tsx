@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { GerminationTest, SeedPacket } from '../../core/types.ts';
 import { useGarden } from '../store.tsx';
 import {
@@ -41,6 +41,23 @@ export function SeedsPanel({ year }: { year: number }) {
   const [adding, setAddingState] = useState<Partial<SeedPacket> | null>(null);
   const [boxOpen, setBoxOpen] = useState(false);
   const [testDraft, setTestDraft] = useState<TestDraft | null>(null);
+  // The form can open far from the button that asked for it (a row of the table above): bring it into
+  // view with the focus on the field to fill, and put the focus back when it closes.
+  const formRef = useRef<HTMLDivElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const [formSeq, setFormSeq] = useState(0);
+  const focusField = useRef<'crop' | 'test'>('crop');
+  useEffect(() => {
+    const form = formRef.current;
+    if (!formSeq || !form) return;
+    form.scrollIntoView({ block: 'nearest' });
+    form.querySelector<HTMLElement>(`[data-field='${focusField.current}'] :is(select, input)`)?.focus({ preventScroll: true });
+  }, [formSeq]);
+  const closeForm = () => {
+    setAddingState(null);
+    requestAnimationFrame(() => (opener.current?.isConnected ? opener.current : addButton.current)?.focus({ preventScroll: true }));
+  };
   const setAdding = (a: Partial<SeedPacket> | null) => {
     setAddingState(a);
     if (a) setBoxOpen(true);
@@ -48,6 +65,9 @@ export function SeedsPanel({ year }: { year: number }) {
   const blankTest = (): TestDraft => ({ date: isoDate(todayDate), tested: '10', sprouted: '' });
   /** Open the packet form; `withTest` starts a germination test if the packet has none. */
   const openPacket = (a: Partial<SeedPacket>, withTest = false) => {
+    opener.current = document.activeElement as HTMLElement | null;
+    focusField.current = withTest ? 'test' : 'crop';
+    setFormSeq((n) => n + 1);
     const t = a.germination;
     setTestDraft(t ? { date: t.date, tested: String(t.tested), sprouted: String(t.sprouted) } : withTest ? blankTest() : null);
     setAdding(a);
@@ -168,15 +188,21 @@ export function SeedsPanel({ year }: { year: number }) {
           </ul>
         )}
         {adding ? (
-          <div className="inset-note no-print" role="group" aria-label={adding.id ? 'Edit seed packet' : 'Add a seed packet'}>
+          <div
+            ref={formRef}
+            className="inset-note no-print"
+            role="group"
+            aria-label={adding.id ? 'Edit seed packet' : 'Add a seed packet'}
+            onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); closeForm(); } }}
+          >
             {adding.id && <b className="small">Edit packet</b>}
             <div className="grid2">
-              <Field label="Crop">
+              <div data-field="crop"><Field label="Crop">
                 <select value={adding.plantId ?? ''} onChange={(e) => setAdding({ ...adding, plantId: e.target.value })}>
                   <option value="">Choose…</option>
                   {[...PLANTS].sort((a, b) => a.name.localeCompare(b.name)).map((p) => <option key={p.id} value={p.id}>{p.icon} {p.name}</option>)}
                 </select>
-              </Field>
+              </Field></div>
               <Field label="Variety"><input value={adding.variety ?? ''} placeholder="e.g. Sungold" onChange={(e) => setAdding({ ...adding, variety: e.target.value })} /></Field>
               <Field label="Packed for (year)"><NumberInput value={adding.year ?? year} min={1990} max={year + 1} onChange={(v) => setAdding({ ...adding, year: Math.round(v) })} /></Field>
               <Field label="Amount">
@@ -191,7 +217,7 @@ export function SeedsPanel({ year }: { year: number }) {
                 <div className="grid2 stack-phone">
                   <Field label="Tested on"><input type="date" value={testDraft.date} max={isoDate(todayDate)} onChange={(e) => setTestDraft({ ...testDraft, date: e.target.value })} /></Field>
                   <Field label="Seeds tested"><input type="number" inputMode="numeric" min={1} step={1} value={testDraft.tested} onChange={(e) => setTestDraft({ ...testDraft, tested: e.target.value })} /></Field>
-                  <Field label="Seeds sprouted"><input type="number" inputMode="numeric" min={0} step={1} value={testDraft.sprouted} onChange={(e) => setTestDraft({ ...testDraft, sprouted: e.target.value })} /></Field>
+                  <div data-field="test"><Field label="Seeds sprouted"><input type="number" inputMode="numeric" min={0} step={1} value={testDraft.sprouted} onChange={(e) => setTestDraft({ ...testDraft, sprouted: e.target.value })} /></Field></div>
                 </div>
                 <p className="small" role="status" style={{ margin: '6px 0' }}>
                   {testError ?? `${germinationLabel(toTest(testDraft), todayDate)}: ${Math.round((count(testDraft.sprouted) / count(testDraft.tested)) * 100)}% sprouted.`}
@@ -215,13 +241,13 @@ export function SeedsPanel({ year }: { year: number }) {
                 // With an id it is a packet from the box being corrected (crop, variety, year, amount or test); otherwise a new one.
                 const pk: SeedPacket = { ...adding, id: adding.id ?? uid('seed'), plantId: adding.plantId!, variety: adding.variety?.trim() || undefined, year: adding.year ?? year, amount: adding.amount ?? 'full', germination: testDraft ? toTest(testDraft) : undefined };
                 update((g) => ({ ...g, seeds: adding.id ? (g.seeds ?? []).map((x) => (x.id === pk.id ? pk : x)) : [...(g.seeds ?? []), pk] }));
-                setAdding(null);
+                closeForm();
               }}>{adding.id ? 'Save packet' : 'Add packet'}</button>
-              <button onClick={() => setAdding(null)}>Cancel</button>
+              <button onClick={closeForm}>Cancel</button>
             </div>
           </div>
         ) : (
-          <button className="small no-print" onClick={() => openPacket({ year, amount: 'full' })}>+ Add a seed packet</button>
+          <button ref={addButton} className="small no-print" onClick={() => openPacket({ year, amount: 'full' })}>+ Add a seed packet</button>
         )}
       </details>
     </PlanSection>

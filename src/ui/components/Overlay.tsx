@@ -24,6 +24,19 @@ export function BottomSheet({
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
 
+  // A modal sheet takes the keyboard focus while open and gives it back to what opened it.
+  useEffect(() => {
+    if (!open) return;
+    const opener = document.activeElement as HTMLElement | null;
+    const panel = panelRef.current;
+    if (panel && !panel.contains(document.activeElement)) panel.focus({ preventScroll: true });
+    return () => {
+      // Only if focus is still in the sheet (or nowhere): a pick that moved it elsewhere keeps it there.
+      const now = document.activeElement;
+      if (opener?.isConnected && (!now || now === document.body || panel?.contains(now))) opener.focus({ preventScroll: true });
+    };
+  }, [open]);
+
   useEffect(() => {
     if (!open) return;
     const prevOverflow = document.body.style.overflow;
@@ -32,6 +45,19 @@ export function BottomSheet({
       if (e.key === 'Escape') {
         e.stopPropagation();
         onClose();
+      }
+      // Tab stays inside the sheet.
+      if (e.key !== 'Tab' || !panelRef.current) return;
+      const items = [...panelRef.current.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, summary, [tabindex]')]
+        .filter((el) => el.tabIndex >= 0 && !(el as HTMLButtonElement).disabled && (el.checkVisibility?.() ?? el.offsetParent !== null));
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      const at = document.activeElement;
+      const outside = !panelRef.current.contains(at) || at === panelRef.current;
+      if (e.shiftKey ? at === first || outside : at === last || !panelRef.current.contains(at)) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -51,6 +77,7 @@ export function BottomSheet({
         role="dialog"
         aria-modal="true"
         aria-label={typeof title === 'string' ? title : 'Panel'}
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="bs-handle" aria-hidden="true" />
@@ -122,25 +149,45 @@ export function ActionMenu({
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.stopPropagation();
         setOpen(false);
         btnRef.current?.focus();
+        return;
       }
+      if (e.key === 'Tab') {
+        setOpen(false);
+        btnRef.current?.focus();
+        return;
+      }
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return;
+      const items = [...(popRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]:not(:disabled)') ?? [])];
+      if (!items.length) return;
+      e.preventDefault();
+      const i = items.indexOf(document.activeElement as HTMLButtonElement);
+      const j = e.key === 'Home' ? 0 : e.key === 'End' || (e.key === 'ArrowUp' && i < 0) ? items.length - 1 : (i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+      items[j].focus();
     };
     const onScroll = (e: Event) => {
       if (!popRef.current?.contains(e.target as Node)) setOpen(false);
     };
     const onResize = () => setOpen(false);
     document.addEventListener('pointerdown', onDown, true);
-    window.addEventListener('keydown', onKey);
+    window.addEventListener('keydown', onKey, true);
     window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', onResize);
     return () => {
       document.removeEventListener('pointerdown', onDown, true);
-      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('keydown', onKey, true);
       window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', onResize);
     };
   }, [open]);
+
+  // Once placed (a hidden element can't take focus), start on the first action.
+  const placed = !!pos;
+  useEffect(() => {
+    if (placed) popRef.current?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')?.focus({ preventScroll: true });
+  }, [placed]);
 
   if (!items.length) return null;
 
