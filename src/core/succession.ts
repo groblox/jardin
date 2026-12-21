@@ -33,13 +33,16 @@ export function plantingStart(pl: BedPlanting, site: Site): Date {
   const plant = PLANT_BY_ID[pl.plantId];
   if (pl.plantedOn) return parseIso(pl.plantedOn);
   if (pl.plannedOn) return parseIso(pl.plannedOn);
-  return idealStart(plant, pl.method, seasonFor(site, pl.season));
+  const season = seasonFor(site, pl.season);
+  // A crop this version doesn't know (a newer version's, a hand-edited file) is kept, not guessed at.
+  return plant ? idealStart(plant, pl.method, season) : season.lastFrost;
 }
 
 export function plantingInterval(pl: BedPlanting, site: Site): Interval {
   const plant = PLANT_BY_ID[pl.plantId];
   const start = plantingStart(pl, site);
-  const end = pl.removedOn ? parseIso(pl.removedOn) : addDays(start, occupancyDays(plant, pl.method));
+  // An unknown crop occupies no time, so it can't block squares or crash the views that list the bed.
+  const end = pl.removedOn ? parseIso(pl.removedOn) : plant ? addDays(start, occupancyDays(plant, pl.method)) : start;
   return { start, end, planned: !pl.plantedOn };
 }
 

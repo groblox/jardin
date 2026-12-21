@@ -1855,7 +1855,7 @@ export const PLANT_GUIDES: Record<string, PlantGuide> = {
 export function getPlantGuide(plantOrId: PlantType | string | null | undefined): PlantGuide | undefined {
   if (!plantOrId) return undefined;
   const id = typeof plantOrId === 'string' ? plantOrId : plantOrId.id;
-  return PLANT_GUIDES[id];
+  return Object.hasOwn(PLANT_GUIDES, id) ? PLANT_GUIDES[id] : undefined;
 }
 
 const FEEDER_LABEL: Record<PlantType['feeder'], string> = {

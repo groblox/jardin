@@ -281,3 +281,9 @@ export function autoSummary(irr: BedIrrigation): string {
   const { windowStartHour: ws, windowEndHour: we, maxMinutes, rainSkipIn } = irr;
   return `Once a day between ${ws}:00 and ${we}:00, when the root zone has dried past the refill point, the Jardin server opens ${irr.valveEntity ?? 'the valve'} for the time the model works out — at most ${+maxMinutes.toFixed(1)} min — and skips the day if ${+rainSkipIn.toFixed(2)}" or more of rain is expected today and tomorrow. It runs with this page closed.`;
 }
+
+/** The longest single run, by hand or automatic (minutes). */
+export const MAX_MANUAL_MIN = 120;
+
+/** What Jardin will open and close: nothing else that happens to have an on/off service. */
+export const isValveEntity = (id: string): boolean => /^(switch|valve|input_boolean)\.[a-z0-9_]+$/i.test(id);

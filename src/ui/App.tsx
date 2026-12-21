@@ -98,7 +98,9 @@ export function App() {
   useEffect(() => {
     if (!moreOpen) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setMoreOpen(false);
+      if (e.key !== 'Escape') return;
+      setMoreOpen(false);
+      document.querySelector<HTMLElement>('.tab-more')?.focus();
     };
     const onResize = () => {
       if (window.innerWidth > 900) setMoreOpen(false);
@@ -148,7 +150,8 @@ export function App() {
   const saveLabel = { saving: 'Saving…', error: 'Not saved — retrying', conflict: 'Not saved', saved: 'Saved' }[saveState];
   return (
     <div className="app">
-      <a href="#main-content" className="skip-link">Skip to main content</a>
+      {/* The address hash names the page being shown (#/beds…), so move focus without touching it. */}
+      <a href="#main-content" className="skip-link" onClick={(e) => { e.preventDefault(); document.getElementById('main-content')?.focus(); }}>Skip to main content</a>
       <header className="topbar">
         <button className="brand" onClick={() => setTab('today')} title={`Today · Jardin v${APP_VERSION}`}>
           <Icon name="sprout" size={20} className="brand-mark" /> Jardin <span className="brand-ver tabular">v{APP_VERSION}</span> <span className="brand-site">{garden.site.name}</span>

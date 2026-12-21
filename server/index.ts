@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { readFile, stat } from 'node:fs/promises';
 import { join, extname, normalize } from 'node:path';
 import type { Garden } from '../src/core/types.ts';
-import { migrateGarden, sampleGarden } from '../src/core/defaults.ts';
+import { gardenProblem, migrateGarden, sampleGarden } from '../src/core/defaults.ts';
 import { DATA_DIR, readJson, writeJson, snapshotGarden, listBackups, readBackup, backupPhotoIds } from './store.ts';
 import { savePhoto, readPhoto, trashPhoto, untrashPhotos, purgeTrash } from './photos.ts';
 import { loadHaConfig, saveHaConfig, haStatus, getStates, history, readSensor, entityLite } from './ha.ts';
@@ -61,7 +61,9 @@ async function body(req: IncomingMessage): Promise<any> {
   if (size > MAX_REQUEST_BYTES) throw Object.assign(new Error(`Too large: the server accepts at most ${MAX_REQUEST_BYTES / 1_000_000} MB per request`), { status: 413 });
   if (!chunks.length) return {};
   try {
-    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    const value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    // Every route reads fields off the body: `null` or a bare number counts as an empty one.
+    return value && typeof value === 'object' ? value : {};
   } catch {
     throw Object.assign(new Error('Request body is not valid JSON'), { status: 400 });
   }
@@ -105,7 +107,8 @@ route('GET', '/api/garden', async () => garden);
 route('GET', '/api/garden/version', async () => ({ updatedAt: garden.updatedAt }));
 route('PUT', '/api/garden', async (req) => {
   const g = await body(req);
-  if (g?.version !== 1 || !g.site || !Array.isArray(g.beds)) throw Object.assign(new Error('Invalid garden'), { status: 400 });
+  const problem = gardenProblem(g);
+  if (problem) throw Object.assign(new Error(`Invalid garden: ${problem}`), { status: 400 });
   // Optimistic concurrency: a client says which version it edited (X-Jardin-Base). If another device
   // saved since, refuse rather than silently overwrite; the client asks the user what to do.
   // A save that names no version (an old tab, a script) is refused too, unless it says in so many

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Bed, BedIrrigation, IrrigationMode } from '../../core/types.ts';
 import { useGarden } from '../store.tsx';
 import { api, type HaEntityLite } from '../api.ts';
-import { autoSummary, autoWateringBlocker, evaluateBed, gallonsForDepth } from '../../core/water.ts';
+import { MAX_MANUAL_MIN, autoSummary, autoWateringBlocker, evaluateBed, gallonsForDepth, isValveEntity } from '../../core/water.ts';
 import { fmtDate, mmToIn } from '../../core/util.ts';
 import { agoWords } from '../../core/sensors.ts';
 import { Chart, Meter } from '../components/Chart.tsx';
@@ -147,7 +147,8 @@ function BedWater({ bed, entities }: { bed: Bed; entities: HaEntityLite[] }) {
   };
 
   const rec = ev?.rec;
-  const runMin = minutes ?? Math.max(1, Math.round(rec?.minutes || 10));
+  // A big deficit on a slow line can ask for hours; a single run (and a logged one) stops at the cap.
+  const runMin = minutes ?? Math.min(MAX_MANUAL_MIN, Math.max(1, Math.round(rec?.minutes || 10)));
   const remaining = active ? Math.max(0, (Date.parse(active.endsAt) - now) / 1000) : 0;
   const activeChartTab: ChartTab = chartTab === 'sensor' && history.length <= 1 ? 'avail' : chartTab;
 
@@ -342,7 +343,7 @@ function BedWater({ bed, entities }: { bed: Bed; entities: HaEntityLite[] }) {
             <>
               {!valve && <p className="muted small">No valve linked — <button className="link small" onClick={() => setSetupOpen(true)}>connect one</button> or log hand watering.</p>}
               <div className="row gap wrap">
-                <NumberInput value={runMin} min={1} max={120} suffix="min" label="Minutes to water" onChange={(v) => setMinutes(v)} />
+                <NumberInput value={runMin} min={1} max={MAX_MANUAL_MIN} suffix="min" label="Minutes to water" onChange={(v) => setMinutes(v)} />
                 {valve ? (
                   <button className="primary" disabled={!server || busy} onClick={() => act(() => api.run(bed.id, runMin))}>Water now</button>
                 ) : (
@@ -414,7 +415,8 @@ function BedWater({ bed, entities }: { bed: Bed; entities: HaEntityLite[] }) {
             <datalist id="ha-sensors">{entities.filter((e) => e.id.startsWith('sensor.')).map((e) => <option key={e.id} value={e.id}>{e.name} ({e.state}{e.unit ?? ''})</option>)}</datalist>
             <datalist id="ha-valves">{entities.filter((e) => /^(switch|valve|input_boolean)\./.test(e.id)).map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</datalist>
             <Field label="Soil moisture sensor"><input list="ha-sensors" value={bed.irrigation.moistureEntity ?? ''} placeholder="sensor.bed_1_soil_moisture" onChange={(e) => setIrr({ moistureEntity: e.target.value || undefined })} /></Field>
-            <Field label="Valve / switch"><input list="ha-valves" value={valve ?? ''} placeholder="switch.bed_1_valve" onChange={(e) => setIrr({ valveEntity: e.target.value || undefined })} /></Field>
+            <Field label="Valve / switch"><input list="ha-valves" value={valve ?? ''} placeholder="switch.bed_1_valve" onChange={(e) => setIrr({ valveEntity: e.target.value.trim() || undefined })} /></Field>
+            {valve?.includes('.') && !isValveEntity(valve) && <Status tone="warning">Jardin only opens switch.*, valve.* or input_boolean.* entities.</Status>}
             {bed.irrigation.moistureEntity && (
               <>
                 <h4>Sensor calibration</h4>

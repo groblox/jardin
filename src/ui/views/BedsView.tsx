@@ -1563,7 +1563,7 @@ function PlantingNote({ value, onSave, open, setOpen }: { value?: string; onSave
         onFocus={() => { focused.current = true; }}
         onChange={(e) => setDraft(e.target.value)}
         onBlur={save}
-        onKeyDown={(e) => { if (e.key === 'Escape') { cancelled.current = true; e.currentTarget.blur(); } }}
+        onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); cancelled.current = true; e.currentTarget.blur(); } }}
       />
       {draft.length > PLANTING_NOTE_MAX - 100 && <span className="field-hint tabular">{draft.length} / {PLANTING_NOTE_MAX}</span>}
     </div>
@@ -1680,7 +1680,7 @@ function PlantingPanel({ bed, pl, probes, updateBed, onPlanned, moving, onMove, 
             </summary>
             <div className="hd-body">
               <div className="row gap wrap">
-                <NumberInput value={qty} min={0} step={0.25} onChange={setQty} />
+                <NumberInput value={qty} min={0} step={0.25} label="Harvest amount" onChange={setQty} />
                 <select value={unit} onChange={(e) => setUnit(e.target.value as typeof unit)} aria-label="Unit">
                   {(['lb', 'oz', 'kg', 'g', 'count', 'bunch'] as const).map((u) => <option key={u}>{u}</option>)}
                 </select>
@@ -1738,7 +1738,7 @@ function BedPanel({ bed, season, view, summary, updateBed, onCopyPlan, collapsib
   const [om, setOm] = useState<number | undefined>(soil.test?.organicMatterPct);
   const [npk, setNpk] = useState<{ n?: NutrientLevel; p?: NutrientLevel; k?: NutrientLevel }>({ n: soil.test?.n, p: soil.test?.p, k: soil.test?.k });
   const [adding, setAdding] = useState(false);
-  const due = bed.plantings.filter((p) => !p.plantedOn && p.season === season && plantingInterval(p, garden.site).start <= addDays(todayDate, 3));
+  const due = bed.plantings.filter((p) => PLANT_BY_ID[p.plantId] && !p.plantedOn && p.season === season && plantingInterval(p, garden.site).start <= addDays(todayDate, 3));
   const lvl = (k: 'n' | 'p' | 'k', label: string) => (
     <Field label={label}>
       <select value={npk[k] ?? ''} onChange={(e) => setNpk({ ...npk, [k]: (e.target.value || undefined) as NutrientLevel | undefined })}>

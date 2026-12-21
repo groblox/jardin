@@ -269,7 +269,7 @@ export function JournalView() {
                   const max = Math.max(y.expectedLb, y.harvestedLb, 0.01);
                   return (
                     <li key={y.plantId}>
-                      <div className="row between small"><span><PlantIcon id={p?.id} /> {p?.name}</span><span className="tabular">{y.harvestedLb.toFixed(1)}{y.harvestedCount ? ` lb + ${y.harvestedCount} ct` : ''} / {y.expectedLb.toFixed(1)} lb</span></div>
+                      <div className="row between small"><span><PlantIcon id={p?.id} /> {p?.name ?? y.plantId}</span><span className="tabular">{y.harvestedLb.toFixed(1)}{y.harvestedCount ? ` lb + ${y.harvestedCount} ct` : ''} / {y.expectedLb.toFixed(1)} lb</span></div>
                       <div className="yield-track"><div className="yield-fill" style={{ width: `${Math.min(100, (y.harvestedLb / max) * 100)}%` }} /></div>
                     </li>
                   );

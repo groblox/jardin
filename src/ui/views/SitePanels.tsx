@@ -157,7 +157,7 @@ export function PointInspector({ x, y, onClose, inSheet = false }: { x: number; 
         </div>
       )}
       <div className="row gap wrap">
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Inspect date" />
+        <input type="date" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Inspect date" />
       </div>
       <dl className="metric-row metric-row-3">
         <div className="metric-item">

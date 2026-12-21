@@ -735,7 +735,7 @@ export function GardenProvider({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sun.season, bedsKey, photosKey]);
 
-  const setSunPeriod = useCallback((period: SunPeriod, date?: string) => setSun((s) => ({ ...s, period, date: date ?? s.date })), []);
+  const setSunPeriod = useCallback((period: SunPeriod, date?: string) => setSun((s) => ({ ...s, period, date: date || s.date })), []);
 
   const agendaRisks = useMemo(
     () => (weather ? applyMarks(agendaRiskItems(garden, weather, seasonWeather ?? undefined), garden.agendaMarks, weather.today) : []),

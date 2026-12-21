@@ -2,6 +2,7 @@
 // refers to, as base64 JPEG under its id. A *garden* backup (also what older versions downloaded) is
 // the garden alone. Neither ever carries Home Assistant or notification settings.
 import type { Garden } from './types.ts';
+import { gardenProblem } from './defaults.ts';
 
 export const FULL_BACKUP_FORMAT = 'jardin-full-backup';
 /** The largest request body the server accepts (the server imports this, so the two can't drift). */
@@ -108,7 +109,8 @@ export function parseBackup(text: string): ParsedBackup {
   const full = data?.format === FULL_BACKUP_FORMAT;
   if (full && data.version !== 1) throw new Error('This backup was made by a newer version of Jardin. Update Jardin, then restore it.');
   const garden = (full ? data.garden : data) as Garden;
-  if (garden?.version !== 1 || !garden.site || !Array.isArray(garden.beds)) throw new Error('Not a Jardin garden file');
+  const problem = gardenProblem(garden);
+  if (problem) throw new Error(`${problem}. Nothing was restored.`);
 
   const list: unknown = garden.site.skyPhotos ?? [];
   if (!Array.isArray(list) || !list.every((p) => isPhotoId(p?.id))) throw new Error('This file has a sky photo with a bad id. Nothing was restored.');

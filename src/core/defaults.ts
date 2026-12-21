@@ -99,6 +99,26 @@ function cleanProbeLevels(levels: unknown): Record<string, number> | undefined {
   return out.length ? Object.fromEntries(out) : undefined;
 }
 
+const isObject = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
+const isSize = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v > 0;
+
+/**
+ * Why `g` can't be used as a garden (a message fit to show), or null when it can. Only what
+ * `migrateGarden` can't fill in: run it on anything that arrives from a file or another program.
+ */
+export function gardenProblem(g: unknown): string | null {
+  if (!isObject(g) || g.version !== 1 || !isObject(g.site) || !Array.isArray(g.beds)) return 'Not a Jardin garden file';
+  if (g.site.obstacles != null && !(Array.isArray(g.site.obstacles) && g.site.obstacles.every(isObject))) return 'The list of things on the site map is damaged';
+  if (g.journal != null && !(Array.isArray(g.journal) && g.journal.every(isObject))) return 'The journal is damaged';
+  if (g.seeds != null && !(Array.isArray(g.seeds) && g.seeds.every(isObject))) return 'The seed box is damaged';
+  for (const [i, b] of g.beds.entries()) {
+    const name = isObject(b) && typeof b.name === 'string' && b.name ? `“${b.name}”` : `number ${i + 1}`;
+    if (!isObject(b) || typeof b.id !== 'string' || !isSize(b.widthFt) || !isSize(b.lengthFt)) return `Bed ${name} is damaged (it needs an id, a width and a length)`;
+    if (b.plantings != null && !(Array.isArray(b.plantings) && b.plantings.every(isObject))) return `Bed ${name} has a damaged list of plantings`;
+  }
+  return null;
+}
+
 /** Bring older saved gardens up to the current shape. */
 export function migrateGarden(g: Garden, today = new Date()): Garden {
   const plan = planningYear(g.site, today);
@@ -107,7 +127,7 @@ export function migrateGarden(g: Garden, today = new Date()): Garden {
   return {
     ...saved,
     ...(probeDryBelow ? { probeDryBelow } : {}),
-    site: syncLocation(g.site),
+    site: syncLocation(Array.isArray(g.site.obstacles) ? g.site : { ...g.site, obstacles: [] }),
     journal: Array.isArray(g.journal) ? g.journal : [],
     seeds: Array.isArray(g.seeds) ? g.seeds : [],
     notify: { ...defaultNotify(), ...(g.notify ?? {}) },
@@ -115,7 +135,9 @@ export function migrateGarden(g: Garden, today = new Date()): Garden {
     beds: g.beds.map((b) => ({
       ...b,
       soilTests: b.soilTests ?? [],
-      plantings: b.plantings.map((pl) => {
+      // A bed from a hand-written or trimmed file may lack these; the Water page and server read them.
+      irrigation: { ...defaultIrrigation(), ...b.irrigation },
+      plantings: (b.plantings ?? []).map((pl) => {
         // The note is user text that arrives from any client: keep it clean, and drop it when empty.
         // A planting that needs no change comes back as the very same object.
         let planting = pl;
