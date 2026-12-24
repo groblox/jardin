@@ -1,14 +1,16 @@
 import { describe, it, expect } from 'vitest';
-import { newBed, sampleGarden, withFrostDates } from '../src/core/defaults.ts';
-import { getPlant } from '../src/core/plants.ts';
-import { cellsFor, howOf, plantOutCheck, plantingHow, seedlingWeeks, seedStartRows, sowIndoorsDate, startsIndoors } from '../src/core/seedstart.ts';
-import { gardenTasks } from '../src/core/tasks.ts';
-import { buildAgenda } from '../src/core/today.ts';
-import { plantingWindows, scheduleSlot } from '../src/core/succession.ts';
-import { seasonFor } from '../src/core/schedule.ts';
-import { bedWarnings, warningLines } from '../src/core/bed.ts';
-import type { BedPlanting, DailyWeather, Garden, WeatherBundle } from '../src/core/types.ts';
-import { addDays, isoDate, parseIso } from '../src/core/util.ts';
+import { newBed } from '../src/core/gardenfile/defaults.ts';
+import { sampleGarden } from '../src/core/gardenfile/sample.ts';
+import { withFrostDates } from '../src/core/gardenfile/location.ts';
+import { getPlant } from '../src/core/crops/plants.ts';
+import { cellsFor, howOf, plantOutCheck, plantingHow, seedlingWeeks, seedStartRows, sowIndoorsDate, startsIndoors } from '../src/core/planning/seedstart.ts';
+import { gardenTasks } from '../src/core/planning/tasks.ts';
+import { buildAgenda } from '../src/core/today/today.ts';
+import { plantingWindows, scheduleSlot } from '../src/core/planning/slots.ts';
+import { seasonFor } from '../src/core/planning/schedule.ts';
+import { bedWarnings, warningLines } from '../src/core/planning/bed.ts';
+import type { BedPlanting, DailyWeather, Garden, WeatherBundle } from '../src/core/model/types.ts';
+import { addDays, isoDate, parseIso } from '../src/core/shared/util.ts';
 
 const tomato = (id: string, extra: Partial<BedPlanting> = {}): BedPlanting => ({ id, plantId: 'tomato', col: 0, row: 0, method: 'transplant', season: 2027, plannedOn: '2027-04-29', ...extra });
 

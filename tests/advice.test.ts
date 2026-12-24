@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import {
-  AdviceError, ADVICE_SCHEMA, baselineAdvice, baselinePlants, buildAdviceRequest, buildPrompt, parseAdvice, quantitiesFor, sanitizeAdviceRequest, type AdviceRequest,
-} from '../src/core/advice.ts';
-import { planFill, squaresFor, type FillBed, type FillOptions } from '../src/core/autofill.ts';
-import { newBed, sampleGarden } from '../src/core/defaults.ts';
-import { PLANTS, getPlant } from '../src/core/plants.ts';
+import { AdviceError, ADVICE_SCHEMA, baselineAdvice, baselinePlants, buildAdviceRequest, buildPrompt, parseAdvice, quantitiesFor, sanitizeAdviceRequest, type AdviceRequest } from '../src/core/planning/advice.ts';
+import { planFill } from '../src/core/planning/autofill/plan.ts';
+import { squaresFor, type FillBed, type FillOptions } from '../src/core/planning/autofill/model.ts';
+import { newBed } from '../src/core/gardenfile/defaults.ts';
+import { sampleGarden } from '../src/core/gardenfile/sample.ts';
+import { PLANTS, getPlant } from '../src/core/crops/plants.ts';
 
 const site = { ...sampleGarden(new Date(2026, 10, 9)).site, name: 'The Hendersons’ Secret Garden', lat: 33.5207, lon: -86.8025, lastFrost: '03-16', firstFrost: '11-23', northDeg: 0 };
 const opts: FillOptions = { site, season: 2027, notBefore: new Date(2026, 10, 9) };

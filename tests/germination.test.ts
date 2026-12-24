@@ -1,13 +1,12 @@
 // Germination test logging (issue #2): the tested rate stands in for the age estimate for a year,
 // failed packets are listed for replacement, and a good result clears the "old seed" warning.
 import { describe, it, expect } from 'vitest';
-import {
-  GERM_FLOOR, currentTest, expectedGermination, germinationError, germinationLabel, loggedTest, packetCondition,
-  packetsToReplace, seedNeeds, shoppingListText,
-} from '../src/core/seeds.ts';
-import { migrateGarden, newBed, sampleGarden } from '../src/core/defaults.ts';
-import type { BedPlanting, Garden, GerminationTest, SeedPacket } from '../src/core/types.ts';
-import { parseIso } from '../src/core/util.ts';
+import { GERM_FLOOR, currentTest, expectedGermination, germinationError, germinationLabel, loggedTest, packetCondition, packetsToReplace, seedNeeds, shoppingListText } from '../src/core/planning/seeds.ts';
+import { migrateGarden } from '../src/core/gardenfile/migrate.ts';
+import { newBed } from '../src/core/gardenfile/defaults.ts';
+import { sampleGarden } from '../src/core/gardenfile/sample.ts';
+import type { BedPlanting, Garden, GerminationTest, SeedPacket } from '../src/core/model/types.ts';
+import { parseIso } from '../src/core/shared/util.ts';
 
 const site = sampleGarden(new Date(2026, 0, 15)).site;
 const today = parseIso('2027-02-10');

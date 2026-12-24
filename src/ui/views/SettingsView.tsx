@@ -1,20 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
-import type { Site } from '../../core/types.ts';
-import { useGarden } from '../store.tsx';
+import type { Site } from '../../core/model/types.ts';
+import { useGarden } from '../state/garden.tsx';
 import { api, type BackupInfo, type ClaudeStatusInfo, type HaStatus, type PushoverStatus } from '../api.ts';
 import { SensorsSection, SoilProbesSection } from '../sensors.tsx';
-import { frostDatesStale } from '../../core/weather.ts';
+import { frostDatesStale } from '../../core/weather/weather.ts';
 import { useFrostEstimate } from '../frost.ts';
-import { fmtDate } from '../../core/util.ts';
+import { fmtDate } from '../../core/shared/util.ts';
 import { HelpTip, PageHeader } from '../components/Page.tsx';
 import { StatusCard } from '../components/StatusCard.tsx';
-import { gardenProblem, migrateGarden, sampleGarden, withFrostDates } from '../../core/defaults.ts';
-import { sunTimes } from '../../core/solar.ts';
+import { gardenProblem } from '../../core/gardenfile/problems.ts';
+import { migrateGarden } from '../../core/gardenfile/migrate.ts';
+import { sampleGarden } from '../../core/gardenfile/sample.ts';
+import { withFrostDates } from '../../core/gardenfile/location.ts';
+import { sunTimes } from '../../core/sun/solar.ts';
 import { Field, NumberInput, Status } from '../components/Field.tsx';
 import { fmtTime } from '../format.ts';
-import { appLink } from '../../core/links.ts';
-import { APP_VERSION } from '../../core/serverFeatures.ts';
-import { MAX_BACKUP_FILE_BYTES, buildFullBackup, exportableGarden, keepNotify, parseBackup, uploadPhotos } from '../../core/fullbackup.ts';
+import { appLink } from '../../core/model/links.ts';
+import { APP_VERSION } from '../../core/shared/serverFeatures.ts';
+import { MAX_BACKUP_FILE_BYTES, buildFullBackup, exportableGarden, keepNotify, parseBackup, uploadPhotos } from '../../core/gardenfile/fullbackup.ts';
 import { claudeCardStatus, haCardStatus, notifyCardStatus } from '../settingsStatus.ts';
 import { loadTheme, saveTheme, type ThemeChoice } from '../prefs.ts';
 
@@ -491,7 +494,7 @@ function Backups({ list, err: loadErr, onLoad }: { list: BackupInfo[] | null; er
       setBusy(null);
     }
   };
-  const why = { daily: 'start of the day', 'big-change': 'before a big change', overwrite: 'before another device’s save was overwritten' } as const;
+  const why = { daily: 'start of the day', 'big-change': 'before a big change', overwrite: 'before another device’s save was overwritten', repair: 'before a damaged file was repaired' } as const;
   return (
     <details className="sub-details backups" onToggle={(e) => e.currentTarget.open && onLoad()}>
       <summary className="small">Automatic backups on the server {list ? `(${list.length})` : ''}</summary>

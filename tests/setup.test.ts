@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { Garden, Obstacle } from '../src/core/types.ts';
-import { sampleGarden, newBed } from '../src/core/defaults.ts';
-import { clearSample, firstOpenStep, hasSampleData, setupSteps } from '../src/core/setup.ts';
-import { chooseZoom, contourSegments, tileFtPerPx, tilesForView } from '../src/core/tiles.ts';
-import { latLonToMap } from '../src/core/geo.ts';
+import type { Garden, Obstacle } from '../src/core/model/types.ts';
+import { sampleGarden } from '../src/core/gardenfile/sample.ts';
+import { newBed } from '../src/core/gardenfile/defaults.ts';
+import { clearSample, firstOpenStep, hasSampleData, setupSteps } from '../src/core/gardenfile/setup.ts';
+import { chooseZoom, contourSegments, tileFtPerPx, tilesForView } from '../src/core/site/tiles.ts';
+import { latLonToMap } from '../src/core/site/geo.ts';
 
 const step = (g: Garden, id: string) => setupSteps(g).find((s) => s.id === id)!;
 const tree = (extra: Partial<Obstacle> = {}): Obstacle =>

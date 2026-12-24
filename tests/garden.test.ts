@@ -1,15 +1,17 @@
 import { describe, it, expect } from 'vitest';
-import { simulateWater, recommend, tawMm, minutesForDepth, depthForMinutes, sensorToFraction } from '../src/core/water.ts';
-import { simulateGrowth, developmentRate } from '../src/core/growth.ts';
-import { plantNow, planningYear, seasonFor } from '../src/core/schedule.ts';
-import { gardenTasks } from '../src/core/tasks.ts';
-import { bedWarnings } from '../src/core/bed.ts';
-import { scheduleSlot } from '../src/core/succession.ts';
-import { estimateFrostDates } from '../src/core/weather.ts';
-import { newBed, sampleGarden } from '../src/core/defaults.ts';
-import { getPlant } from '../src/core/plants.ts';
-import type { DailyWeather } from '../src/core/types.ts';
-import { addDays, isoDate } from '../src/core/util.ts';
+import { simulateWater, recommend } from '../src/core/water/balance.ts';
+import { tawMm, minutesForDepth, depthForMinutes, sensorToFraction } from '../src/core/water/soilwater.ts';
+import { simulateGrowth, developmentRate } from '../src/core/crops/growth.ts';
+import { plantNow, planningYear, seasonFor } from '../src/core/planning/schedule.ts';
+import { gardenTasks } from '../src/core/planning/tasks.ts';
+import { bedWarnings } from '../src/core/planning/bed.ts';
+import { scheduleSlot } from '../src/core/planning/slots.ts';
+import { estimateFrostDates } from '../src/core/weather/weather.ts';
+import { newBed } from '../src/core/gardenfile/defaults.ts';
+import { sampleGarden } from '../src/core/gardenfile/sample.ts';
+import { getPlant } from '../src/core/crops/plants.ts';
+import type { DailyWeather } from '../src/core/model/types.ts';
+import { addDays, isoDate } from '../src/core/shared/util.ts';
 
 function weather(start: string, n: number, f: (i: number) => Partial<DailyWeather>): DailyWeather[] {
   const s = new Date(start + 'T12:00:00');
@@ -127,7 +129,8 @@ describe('frost estimation', () => {
   });
 });
 
-import { bedMad, canopySquares, bedKc as kcOf } from '../src/core/water.ts';
+import { bedMad, bedKc as kcOf } from '../src/core/water/soilwater.ts';
+import { canopySquares } from '../src/core/crops/stages.ts';
 describe('water realism', () => {
   it('most sensitive crop sets the refill point', () => {
     const bed = newBed({ plantings: [

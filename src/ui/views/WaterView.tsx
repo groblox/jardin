@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { Bed, BedIrrigation, IrrigationMode } from '../../core/types.ts';
-import { useGarden } from '../store.tsx';
+import type { Bed, BedIrrigation, IrrigationMode } from '../../core/model/types.ts';
+import { useGarden } from '../state/garden.tsx';
 import { api, type HaEntityLite } from '../api.ts';
-import { MAX_MANUAL_MIN, autoSummary, autoWateringBlocker, evaluateBed, gallonsForDepth, isValveEntity } from '../../core/water.ts';
-import { fmtDate, mmToIn } from '../../core/util.ts';
-import { agoWords } from '../../core/sensors.ts';
+import { MAX_MANUAL_MIN, autoSummary, autoWateringBlocker, isValveEntity } from '../../core/water/valves.ts';
+import { evaluateBed } from '../../core/water/balance.ts';
+import { gallonsForDepth } from '../../core/water/soilwater.ts';
+import { fmtDate, mmToIn } from '../../core/shared/util.ts';
+import { agoWords } from '../../core/water/sensors.ts';
 import { Chart, Meter } from '../components/Chart.tsx';
 import { Field, NumberInput, Status } from '../components/Field.tsx';
 import { EmptyState, HelpTip, PageHeader } from '../components/Page.tsx';

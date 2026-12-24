@@ -1,13 +1,14 @@
 // Turned beds (2026-11-08): a bed's turn on the map moves its squares for sun sampling, hit-testing,
 // sky photos and bed placement, and changes which way shadows fall across its grid.
 import { describe, it, expect } from 'vitest';
-import { bedBounds, bedCorners, bedSquareCentres, bedToMap, dirOnBed, edgeAngles, inBed, mapToBed, normAngle, snapBedAngle } from '../src/core/bedgeo.ts';
-import { bedWarnings } from '../src/core/bed.ts';
-import { findBestPlacements } from '../src/core/placement.ts';
-import { photoInBed } from '../src/core/skyphoto.ts';
-import { newBed, sampleGarden } from '../src/core/defaults.ts';
-import type { SunMap } from '../src/core/shade.ts';
-import type { SkyPhoto } from '../src/core/types.ts';
+import { bedBounds, bedCorners, bedSquareCentres, bedToMap, dirOnBed, edgeAngles, inBed, mapToBed, normAngle, snapBedAngle } from '../src/core/site/bedgeo.ts';
+import { bedWarnings } from '../src/core/planning/bed.ts';
+import { findBestPlacements } from '../src/core/sun/placement.ts';
+import { photoInBed } from '../src/core/sun/skyphoto.ts';
+import { newBed } from '../src/core/gardenfile/defaults.ts';
+import { sampleGarden } from '../src/core/gardenfile/sample.ts';
+import type { SunMap } from '../src/core/sun/sunmap.ts';
+import type { SkyPhoto } from '../src/core/model/types.ts';
 
 const close = (a: number[], b: number[]) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i], 6));
 

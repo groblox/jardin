@@ -1,20 +1,15 @@
 // Demo mode (no Home Assistant): eight numbered soil probes, so assigning one to a planting works out of the box.
 import { describe, it, expect } from 'vitest';
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { createDemo } from '../server/integrations/home-assistant/demo.ts';
+import { entityLite } from '../server/integrations/home-assistant/entity.ts';
+import { entityReading, sensorProblem } from '../src/core/water/sensors.ts';
+import { discoverSoilProbes, probeProblem } from '../src/core/water/soilprobes.ts';
 
-process.env.DATA_DIR = mkdtempSync(join(tmpdir(), 'jardin-demo-'));
-for (const k of ['HA_URL', 'HA_TOKEN', 'SUPERVISOR_TOKEN']) delete process.env[k];
-
-const { getStates, entityLite, haMode, readSensor } = await import('../server/ha.ts');
-const { discoverSoilProbes, probeProblem } = await import('../src/core/soilprobes.ts');
-const { sensorProblem } = await import('../src/core/sensors.ts');
+const demo = createDemo(Date.now);
 
 describe('demo soil probes', () => {
-  it('has #1–#8, with #7 gone quiet and #8 offline', async () => {
-    expect(haMode()).toBe('demo');
-    const probes = discoverSoilProbes((await getStates()).map(entityLite));
+  it('has #1–#8, with #7 gone quiet and #8 offline', () => {
+    const probes = discoverSoilProbes(demo.states().map(entityLite));
     expect(probes.map((p) => p.label)).toEqual(['#1', '#2', '#3', '#4', '#5', '#6', '#7', '#8']);
     expect(probes.map((p) => p.name)).toEqual(Array.from({ length: 8 }, (_, i) => `Soil Sensor #${i + 1}`));
     const now = Date.now();
@@ -22,8 +17,8 @@ describe('demo soil probes', () => {
     expect(probeProblem(probes[6], now)?.kind).toBe('stale');
     expect(probeProblem(probes[7], now)?.kind).toBe('unavailable');
   });
-  it('keeps the demo beds’ own sensors readable', async () => {
-    const r = await readSensor('sensor.demo_bed_2_soil_moisture');
+  it('keeps the demo beds’ own sensors readable', () => {
+    const r = entityReading(demo.state('sensor.demo_bed_2_soil_moisture')!);
     expect(sensorProblem(r, Date.now())).toBeNull();
   });
 });

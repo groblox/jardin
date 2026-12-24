@@ -1,11 +1,15 @@
 import { describe, it, expect } from 'vitest';
-import { followRoom, isFollowOn, lastFallStart, planFill, type FillBed, type FillOptions, type FillPlan } from '../src/core/autofill.ts';
-import { newBed, sampleGarden } from '../src/core/defaults.ts';
-import { cellsOf, plantingInterval, scheduleSlot } from '../src/core/succession.ts';
-import { plantTimeline, seasonFor } from '../src/core/schedule.ts';
-import { PLANTS, PLANT_BY_ID, getPlant } from '../src/core/plants.ts';
-import { addDays, isoDate } from '../src/core/util.ts';
-import type { Bed, BedPlanting } from '../src/core/types.ts';
+import { followRoom, isFollowOn, lastFallStart } from '../src/core/planning/autofill/shoulders.ts';
+import { planFill } from '../src/core/planning/autofill/plan.ts';
+import { type FillBed, type FillOptions, type FillPlan } from '../src/core/planning/autofill/model.ts';
+import { newBed } from '../src/core/gardenfile/defaults.ts';
+import { sampleGarden } from '../src/core/gardenfile/sample.ts';
+import { cellsOf, plantingInterval } from '../src/core/planning/occupancy.ts';
+import { scheduleSlot } from '../src/core/planning/slots.ts';
+import { plantTimeline, seasonFor } from '../src/core/planning/schedule.ts';
+import { PLANTS, PLANT_BY_ID, getPlant } from '../src/core/crops/plants.ts';
+import { addDays, isoDate } from '../src/core/shared/util.ts';
+import type { Bed, BedPlanting } from '../src/core/model/types.ts';
 
 // Last frost Mar 16, first frost Nov 23 (Alabama-like); planning 2027 from Nov 2026.
 const site = { ...sampleGarden(new Date(2026, 10, 9)).site, lastFrost: '03-16', firstFrost: '11-23', northDeg: 0, lat: 33.4 };

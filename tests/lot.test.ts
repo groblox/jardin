@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { Garden, Pt } from '../src/core/types.ts';
-import { sampleGarden } from '../src/core/defaults.ts';
-import { clearBoundary, inLot, lotPolygon, polygonArea, setBoundary } from '../src/core/lot.ts';
-import { mapToLatLon } from '../src/core/geo.ts';
-import { findBestPlacements } from '../src/core/placement.ts';
-import { buildDraft } from '../src/core/survey.ts';
-import type { SunMap } from '../src/core/shade.ts';
+import type { Garden, Pt } from '../src/core/model/types.ts';
+import { sampleGarden } from '../src/core/gardenfile/sample.ts';
+import { clearBoundary, inLot, lotPolygon, polygonArea, setBoundary } from '../src/core/site/lot.ts';
+import { mapToLatLon } from '../src/core/site/geo.ts';
+import { findBestPlacements } from '../src/core/sun/placement.ts';
+import { buildDraft } from '../src/core/site/survey.ts';
+import type { SunMap } from '../src/core/sun/sunmap.ts';
 
 describe('lot outline', () => {
   it('defaults to the width × depth rectangle', () => {

@@ -1,10 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { applyPlan, canPlaceAnywhere, emptySquares, fillCandidates, planFill, plantsPlaced, squaresFor, unitsFor, type FillBed, type FillOptions } from '../src/core/autofill.ts';
-import { bedWarnings, plantCount } from '../src/core/bed.ts';
-import { newBed, sampleGarden } from '../src/core/defaults.ts';
-import { cellsOf, scheduleSlot } from '../src/core/succession.ts';
-import { PLANTS, getPlant } from '../src/core/plants.ts';
-import type { Bed, BedPlanting } from '../src/core/types.ts';
+import { applyPlan, canPlaceAnywhere, fillCandidates, planFill, plantsPlaced } from '../src/core/planning/autofill/plan.ts';
+import { emptySquares, squaresFor, unitsFor, type FillBed, type FillOptions } from '../src/core/planning/autofill/model.ts';
+import { bedWarnings, plantCount } from '../src/core/planning/bed.ts';
+import { newBed } from '../src/core/gardenfile/defaults.ts';
+import { sampleGarden } from '../src/core/gardenfile/sample.ts';
+import { cellsOf } from '../src/core/planning/occupancy.ts';
+import { scheduleSlot } from '../src/core/planning/slots.ts';
+import { PLANTS, getPlant } from '../src/core/crops/plants.ts';
+import type { Bed, BedPlanting } from '../src/core/model/types.ts';
 
 // Last frost Mar 16, first frost Nov 23, north at the top of the map; planning 2027 from Nov 2026.
 const site = { ...sampleGarden(new Date(2026, 10, 9)).site, lastFrost: '03-16', firstFrost: '11-23', northDeg: 0, lat: 33.4 };

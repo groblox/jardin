@@ -1,14 +1,17 @@
 // Wave 5: early-spring cool crops before summer plantings in Auto-fill (3.9),
 // out-of-season plant health outlook (5.5), and rain-fed stress days in season simulation (8.5).
 import { describe, it, expect } from 'vitest';
-import { firstSpringEnd, isEarlySpring, planFill, springRoom, type FillBed, type FillOptions } from '../src/core/autofill.ts';
-import { plannedHealth } from '../src/core/health.ts';
-import { simulateSeason } from '../src/core/simulate.ts';
-import { cellsOf, plantingInterval } from '../src/core/succession.ts';
-import { getPlant } from '../src/core/plants.ts';
-import { newBed, sampleGarden } from '../src/core/defaults.ts';
-import { addDays, fToC, isoDate } from '../src/core/util.ts';
-import type { Bed, BedPlanting, DailyWeather, Garden } from '../src/core/types.ts';
+import { firstSpringEnd, isEarlySpring, springRoom } from '../src/core/planning/autofill/shoulders.ts';
+import { planFill } from '../src/core/planning/autofill/plan.ts';
+import { type FillBed, type FillOptions } from '../src/core/planning/autofill/model.ts';
+import { plannedHealth } from '../src/core/care/outlook.ts';
+import { simulateSeason } from '../src/core/planning/simulate.ts';
+import { cellsOf, plantingInterval } from '../src/core/planning/occupancy.ts';
+import { getPlant } from '../src/core/crops/plants.ts';
+import { newBed } from '../src/core/gardenfile/defaults.ts';
+import { sampleGarden } from '../src/core/gardenfile/sample.ts';
+import { addDays, fToC, isoDate } from '../src/core/shared/util.ts';
+import type { Bed, BedPlanting, DailyWeather, Garden } from '../src/core/model/types.ts';
 
 const base = sampleGarden(new Date(2026, 10, 9));
 const site = { ...base.site, lastFrost: '03-16', firstFrost: '11-23', northDeg: 0, lat: 33.4 };

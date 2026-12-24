@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { PLANT_BY_ID } from '../../core/plants.ts';
+import { PLANT_BY_ID } from '../../core/crops/plants.ts';
 
 /**
  * Pixel-art crop pictures (cut from the user's sprite sheets; source sheets in `art/`).

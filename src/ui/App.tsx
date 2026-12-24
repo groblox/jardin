@@ -1,4 +1,5 @@
-import { useGarden, type Tab } from './store.tsx';
+import { useGarden } from './state/garden.tsx';
+import type { Tab } from './state/useNavigation.ts';
 import { TodayView } from './views/TodayView.tsx';
 import { HealthView } from './views/HealthView.tsx';
 import { JournalView } from './views/JournalView.tsx';
@@ -11,14 +12,14 @@ import { Icon, type IconName } from './components/Icon.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { LoginScreen } from './components/LoginScreen.tsx';
 import { api } from './api.ts';
-import { APP_VERSION } from '../core/serverFeatures.ts';
+import { APP_VERSION } from '../core/shared/serverFeatures.ts';
 import { Status } from './components/Field.tsx';
 import { Activity, Suspense, lazy, useEffect, useState, type ReactNode } from 'react';
-import { cToF } from '../core/util.ts';
-import { WEATHER_CODES } from '../core/weather.ts';
+import { cToF } from '../core/shared/util.ts';
+import { WEATHER_CODES } from '../core/weather/weather.ts';
 
 // Site & sun (LiDAR, 360° sky photos, photo height measurement, map survey) loads on demand (8.1).
-const SiteView = lazy(() => import('./views/SiteView.tsx').then((m) => ({ default: m.SiteView })));
+const SiteView = lazy(() => import('./views/site/SiteView.tsx').then((m) => ({ default: m.SiteView })));
 
 const TABS: { id: Tab; label: string; short?: string; icon: IconName; inMore?: boolean }[] = [
   { id: 'today', label: 'Today', icon: 'today' },

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { sampleGarden } from '../src/core/defaults.ts';
-import { drySensors, groupSensorEntities, probeDryBelow, sensorEntityIds, setDryBelow, setProbeDryBelow, type EntityLite } from '../src/core/sensors.ts';
+import { sampleGarden } from '../src/core/gardenfile/sample.ts';
+import { drySensors, groupSensorEntities, probeDryBelow, sensorEntityIds, setDryBelow, setProbeDryBelow, type EntityLite } from '../src/core/water/sensors.ts';
 
 const e = (id: string, name: string, state: string, unit: string, deviceClass?: string): EntityLite => ({ id, name, state, unit, deviceClass });
 

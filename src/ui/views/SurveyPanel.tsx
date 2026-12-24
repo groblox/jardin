@@ -1,12 +1,12 @@
 // Import trees (canopy-height map) and buildings (OpenStreetMap) around the lot as a draft drawn
 // over the aerial photo, review it, then add the chosen ones to the map.
 import { useEffect, useMemo, useState } from 'react';
-import type { Obstacle } from '../../core/types.ts';
-import { useGarden } from '../store.tsx';
+import type { Obstacle } from '../../core/model/types.ts';
+import { useGarden } from '../state/garden.tsx';
 import { api } from '../api.ts';
-import { siteAnchor, surveyArea } from '../../core/geo.ts';
-import { buildDraft, canopyToTrees, osmToBuildings, type CanopyFetch, type DraftItem, type OsmFetch } from '../../core/survey.ts';
-import { uid } from '../../core/util.ts';
+import { siteAnchor, surveyArea } from '../../core/site/geo.ts';
+import { buildDraft, canopyToTrees, osmToBuildings, type CanopyFetch, type DraftItem, type OsmFetch } from '../../core/site/survey.ts';
+import { uid } from '../../core/shared/util.ts';
 import { NumberInput, Status } from '../components/Field.tsx';
 
 type Override = { selected?: boolean; heightFt?: number; deciduous?: boolean };

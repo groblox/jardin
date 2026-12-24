@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { Site } from '../src/core/types.ts';
-import { canopyPxToLatLon, latLonToCanopyPx, latLonToMap, mapToLatLon, surveyArea, tileQuadkey, CANOPY_TILE_PX } from '../src/core/geo.ts';
-import { buildDraft, canopyToTrees, extractCrowns, osmBuildingHeight, osmToBuildings, parseOsmLengthFt } from '../src/core/survey.ts';
+import type { Site } from '../src/core/model/types.ts';
+import { canopyPxToLatLon, latLonToCanopyPx, latLonToMap, mapToLatLon, surveyArea, tileQuadkey, CANOPY_TILE_PX } from '../src/core/site/geo.ts';
+import { buildDraft, canopyToTrees, extractCrowns, osmBuildingHeight, osmToBuildings, parseOsmLengthFt } from '../src/core/site/survey.ts';
 
 const site = (northDeg = 0, extra: Partial<Site> = {}): Site => ({
   name: 't', lat: 40, lon: -75, widthFt: 80, depthFt: 100, northDeg, lastFrost: '04-15', firstFrost: '10-20', obstacles: [], ...extra,

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { DEG } from '../../core/util.ts';
+import { DEG } from '../../core/shared/util.ts';
 import { fmtTime } from '../format.ts';
 
 export interface PathLine {

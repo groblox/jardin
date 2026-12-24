@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { degreeDaysF, tomcastDsv, huttonDays, wetnessByDay, pestRisks, diseaseRisks } from '../src/core/health.ts';
-import { newBed, sampleGarden } from '../src/core/defaults.ts';
-import type { DailyWeather, Garden, HourlyWeather } from '../src/core/types.ts';
-import { addDays, isoDate, fToC } from '../src/core/util.ts';
+import { degreeDaysF, pestRisks } from '../src/core/care/pests.ts';
+import { tomcastDsv, huttonDays, wetnessByDay, diseaseRisks } from '../src/core/care/diseases.ts';
+import { newBed } from '../src/core/gardenfile/defaults.ts';
+import { sampleGarden } from '../src/core/gardenfile/sample.ts';
+import type { DailyWeather, Garden, HourlyWeather } from '../src/core/model/types.ts';
+import { addDays, isoDate, fToC } from '../src/core/shared/util.ts';
 
 const day = (date: string, hiF: number, loF: number): DailyWeather => ({ date, tMaxC: fToC(hiF), tMinC: fToC(loF), precipMm: 0, et0Mm: 3, forecast: false });
 

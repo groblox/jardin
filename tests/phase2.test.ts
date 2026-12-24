@@ -1,15 +1,16 @@
 // Phase 2 ("Today, all year round"): done/snooze/skip marks, season strip, next jobs in the plan,
 // sensor freshness, journal defaults, deep links.
 import { describe, it, expect } from 'vitest';
-import { addMarks, applyMarks, isDatedId, isHidden, makeMark, markMessage, pruneMarks, removeMarks } from '../src/core/agendamarks.ts';
-import { countWord, inWords, nextFrosts, nextInPlan, planCoverage } from '../src/core/seasonstrip.ts';
-import { agoWords, freshValues, sensorProblem, STALE_AFTER_HOURS } from '../src/core/sensors.ts';
-import { defaultJournalKind, somethingToHarvest } from '../src/core/journal.ts';
-import { agendaTarget, appLink, buildHash, notificationTarget, parseHash } from '../src/core/links.ts';
-import { agendaDigest, agendaRiskItems, type AgendaItem } from '../src/core/today.ts';
-import { plantNow } from '../src/core/schedule.ts';
-import { newBed, sampleGarden } from '../src/core/defaults.ts';
-import type { BedPlanting, Garden } from '../src/core/types.ts';
+import { addMarks, applyMarks, isDatedId, isHidden, makeMark, markMessage, pruneMarks, removeMarks } from '../src/core/today/agendamarks.ts';
+import { countWord, inWords, nextFrosts, nextInPlan, planCoverage } from '../src/core/today/seasonstrip.ts';
+import { agoWords, freshValues, sensorProblem, STALE_AFTER_HOURS } from '../src/core/water/sensors.ts';
+import { defaultJournalKind, somethingToHarvest } from '../src/core/planning/journal.ts';
+import { agendaTarget, appLink, buildHash, notificationTarget, parseHash } from '../src/core/model/links.ts';
+import { agendaDigest, agendaRiskItems, type AgendaItem } from '../src/core/today/today.ts';
+import { plantNow } from '../src/core/planning/schedule.ts';
+import { newBed } from '../src/core/gardenfile/defaults.ts';
+import { sampleGarden } from '../src/core/gardenfile/sample.ts';
+import type { BedPlanting, Garden } from '../src/core/model/types.ts';
 
 const TODAY = '2026-11-09';
 const base = sampleGarden(new Date(2026, 10, 9));

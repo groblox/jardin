@@ -1,9 +1,9 @@
 // Linked Home Assistant sensors: polling their values, the Today card, and the Settings manager.
 import { useEffect, useState } from 'react';
-import type { Garden, LinkedSensor } from '../core/types.ts';
-import { DEFAULT_PROBE_DRY_BELOW, agoWords, freshValues, groupSensorEntities, isDry, probeDryBelow, sensorEntityIds, sensorProblem, setDryBelow, setProbeDryBelow, type EntityReading, type SensorProblem } from '../core/sensors.ts';
-import { discoverSoilProbes, plantingProbeIds, probeHolders, type SoilProbe } from '../core/soilprobes.ts';
-import { useGarden } from './store.tsx';
+import type { Garden, LinkedSensor } from '../core/model/types.ts';
+import { DEFAULT_PROBE_DRY_BELOW, agoWords, freshValues, groupSensorEntities, isDry, probeDryBelow, sensorEntityIds, sensorProblem, setDryBelow, setProbeDryBelow, type EntityReading, type SensorProblem } from '../core/water/sensors.ts';
+import { discoverSoilProbes, plantingProbeIds, probeHolders, type SoilProbe } from '../core/water/soilprobes.ts';
+import { useGarden } from './state/garden.tsx';
 import { api, type HaEntityLite } from './api.ts';
 import { NumberInput, Status } from './components/Field.tsx';
 import { StatusCard } from './components/StatusCard.tsx';

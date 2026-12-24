@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { azElToPixel, classifySky, findSun, headingFromSun, localToUtc, photoSun, pixelToAzEl, readPhotoMeta, skyAt } from '../src/core/skyphoto.ts';
-import { sampleGarden } from '../src/core/defaults.ts';
-import { sunPosition } from '../src/core/solar.ts';
+import { azElToPixel, classifySky, findSun, headingFromSun, localToUtc, photoSun, pixelToAzEl, readPhotoMeta, skyAt } from '../src/core/sun/skyphoto.ts';
+import { sampleGarden } from '../src/core/gardenfile/sample.ts';
+import { sunPosition } from '../src/core/sun/solar.ts';
 
 const W = 720, H = 360;
 const SKY = [120, 170, 235], SIDING = [222, 222, 216], LEAF = [40, 70, 30], GROUND = [90, 75, 55];

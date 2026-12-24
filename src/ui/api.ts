@@ -1,11 +1,11 @@
-import type { Garden, IrrigationEvent, WeatherBundle, DailyWeather } from '../core/types.ts';
-import type { CanopyFetch, OsmFetch } from '../core/survey.ts';
-import type { LidarPayload } from '../core/lidar.ts';
-import { fetchForecast, fetchArchive, fetchSeasonWeather, type SeasonWeather } from '../core/weather.ts';
-import type { ServerHealth } from '../core/serverFeatures.ts';
-import type { Advice, AdviceRequest } from '../core/advice.ts';
-import type { EntityReading } from '../core/sensors.ts';
-import { toBase64 } from '../core/fullbackup.ts';
+import type { Garden, IrrigationEvent, WeatherBundle, DailyWeather } from '../core/model/types.ts';
+import type { CanopyFetch, OsmFetch } from '../core/site/survey.ts';
+import type { LidarPayload } from '../core/site/lidar.ts';
+import { fetchForecast, fetchArchive, fetchSeasonWeather, type SeasonWeather } from '../core/weather/weather.ts';
+import type { ServerHealth } from '../core/shared/serverFeatures.ts';
+import type { Advice, AdviceRequest } from '../core/planning/advice.ts';
+import type { EntityReading } from '../core/water/sensors.ts';
+import { toBase64 } from '../core/gardenfile/fullbackup.ts';
 
 const apiUrl = (p: string) => new URL('api/' + p, document.baseURI).toString();
 
@@ -34,7 +34,7 @@ export interface ApiError extends Error {
 export interface BackupInfo {
   name: string;
   at: string;
-  reason: 'daily' | 'big-change' | 'overwrite';
+  reason: 'daily' | 'big-change' | 'overwrite' | 'repair';
   bytes: number;
 }
 

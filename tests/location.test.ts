@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { migrateGarden, sampleGarden, syncLocation } from '../src/core/defaults.ts';
-import { distanceKm, frostDatesStale } from '../src/core/weather.ts';
+import { migrateGarden } from '../src/core/gardenfile/migrate.ts';
+import { sampleGarden } from '../src/core/gardenfile/sample.ts';
+import { syncLocation } from '../src/core/gardenfile/location.ts';
+import { distanceKm, frostDatesStale } from '../src/core/weather/weather.ts';
 
 describe('garden location', () => {
   it('moves lat/lon to the lot when the photo was placed somewhere else', () => {
