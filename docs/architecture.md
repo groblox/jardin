@@ -225,6 +225,6 @@ What the specification asks beyond features is in [non-functional](../specs/non-
 | [non-functional](../specs/non-functional.feature) | `src/core` `server/storage/files.ts` `server/http/access.ts` `server/index.ts` `src/ui/scene3d/engine.ts` | `tests/specs/domain/quality.ts` `tests/specs/api/server.ts` `tests/specs/api/data.ts` `tests/specs/browser/screen.ts` `tests/architecture.test.ts` `tests/server-access.test.ts` |
 | Performance | Shade as sums over compiled obstacles; the sun map in a worker; Three.js loaded when opened | `tests/specs/domain/quality.ts` `tests/specs/browser/screen.ts` |
 | Data integrity | Write beside and rename, one at a time; versions; backups | `tests/specs/api/data.ts` `tests/server-sync.test.ts` |
-| Security & privacy | Loopback by default, token, host check, allow-list of valves, scan of the repository | `tests/specs/api/server.ts` `tests/specs/api/watering.ts` `tests/specs/domain/quality.ts` |
+| Security & privacy | Loopback by default, token, allow-list of valves, scan of the repository | `tests/specs/api/server.ts` `tests/specs/api/watering.ts` `tests/specs/domain/quality.ts` |
 | Accessibility | Names, focus rings, contrast, sizes, less motion | `tests/specs/browser/screen.ts` |
 | Reliability | Everything outside may fail: last forecast kept, valves closed again, lock on the data | `tests/specs/api/watering.ts` `tests/specs/api/homeassistant.ts` |

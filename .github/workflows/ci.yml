@@ -41,3 +41,7 @@ jobs:
         run: npm test -- tests/server- --no-file-parallelism
 
       - run: npm run build
+
+      # The specs that need the page, in the Chrome that the runner has.
+      - name: Test the page
+        run: npm run test:browser

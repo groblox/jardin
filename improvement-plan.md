@@ -1,5 +1,8 @@
 # Jardin — review and improvement plan
 
+> Written before the rebuild of December 2026; file names and line counts are of that time. Current structure:
+> [docs/architecture.md](docs/architecture.md).
+
 *2026-11-09 · companion to `handoff.md` (which stays the reference for how things work)*
 
 ## How this was reviewed

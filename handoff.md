@@ -1,5 +1,12 @@
 # Jardin — Engineering Handoff
 
+> **Rebuilt in December 2026.** What the app does is now in [specs/](specs/README.md), and how it is built in
+> [docs/architecture.md](docs/architecture.md). Start there. The notes below were written before the rebuild and are
+> kept for the reasons behind the models, the outside services and the bugs. File names in them are the old ones:
+> `src/core/x.ts` is now in a folder (`src/core/sun/`, `planning/`, …), `store.tsx` is `src/ui/state/`,
+> `SiteView.tsx` is `src/ui/views/site/`, and `server/index.ts`, `store.ts` and `ha.ts` are `server/app.ts` with
+> `routes/`, `storage/` and `integrations/home-assistant/`. `git grep` for a function finds it.
+
 _Last updated: 2026-11-07 · Branch `claude/jardin-garden-app` (not yet merged to `main`)_
 
 Jardin is a garden planning **and** maintenance app: 3D sun/shade analysis of a property, square-foot-gardening (SFG) bed planning with succession and rotation, weather-driven growth/water/pest/disease models, a daily agenda, and Home Assistant (HA) irrigation control and notifications.
