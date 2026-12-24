@@ -49,7 +49,7 @@ code { overflow-wrap: anywhere; }
   input, select { min-height: 40px; }
   input[type='checkbox'], input[type='radio'] { width: 20px; height: 20px; min-height: 0; }
   input[type='range'] { min-height: 32px; }
-  summary { padding: 8px 0; } }
+  summary { padding: 12px 0; } }
 @media print {
   body { background: #fff; }
   main { padding: 0; max-width: none; } }

@@ -147,5 +147,5 @@ Feature: Water the beds through Home Assistant
     Given Jardin is open on "Water"
     When I press "Water now" for "Bed 1"
     Then the page shows that "Bed 1" is being watered
-    When I press "Stop"
+    When I press "Stop now"
     Then the page shows that "Bed 1" is no longer being watered

@@ -23,7 +23,7 @@ export interface AutoInput {
 export const inWindow = (hour: number, start: number, end: number): boolean => (start <= end ? hour >= start && hour < end : hour >= start || hour < end);
 
 /** Rain on the way today and tomorrow, inches, each day weighted by how likely it is. */
-export function expectedRainIn(daily: DailyWeather[], today: string): number {
+function expectedRainIn(daily: DailyWeather[], today: string): number {
   return mmToIn(daily.filter((d) => d.date >= today).slice(0, 2).reduce((s, d) => s + d.precipMm * ((d.precipProb ?? 100) / 100), 0));
 }
 

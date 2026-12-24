@@ -7,6 +7,7 @@
 // It has a soil probe, a valve of each kind, and a lock, a camera and a person that Jardin must leave alone.
 // FAKE_HA_SENSOR_AGE_HOURS=30 makes the probe look like it last reported that long ago (a dead probe).
 import { createServer } from 'node:http';
+import { pathToFileURL } from 'node:url';
 
 export interface FakeState {
   entity_id: string;
@@ -71,7 +72,7 @@ export function createFakeHa({ token = 'testtoken', now = Date.now, sensorAgeHou
   return ha;
 }
 
-if (import.meta.main) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const port = Number(process.env.FAKE_HA_PORT ?? 8123);
   const ha = createFakeHa({ token: process.env.FAKE_HA_TOKEN, sensorAgeHours: Number(process.env.FAKE_HA_SENSOR_AGE_HOURS ?? 0) });
   const log: string[] = [];

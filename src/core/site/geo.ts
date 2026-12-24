@@ -61,10 +61,10 @@ export function fromMercator(mx: number, my: number): { lat: number; lon: number
  * The Meta/WRI canopy-height map is one 65 536 px GeoTIFF per zoom-9 quadkey, i.e. a global
  * pixel grid of 2^25 px across the Mercator world. Global pixel (col,row) → tile (col>>16,row>>16).
  */
-export const CANOPY_ZOOM = 9;
+const CANOPY_ZOOM = 9;
 export const CANOPY_TILE_PX = 65536;
-export const CANOPY_WORLD_PX = CANOPY_TILE_PX * 2 ** CANOPY_ZOOM;
-export const CANOPY_PX_M = (2 * Math.PI * EARTH_R) / CANOPY_WORLD_PX; // ≈ 1.194 Mercator metres
+const CANOPY_WORLD_PX = CANOPY_TILE_PX * 2 ** CANOPY_ZOOM;
+const CANOPY_PX_M = (2 * Math.PI * EARTH_R) / CANOPY_WORLD_PX; // ≈ 1.194 Mercator metres
 
 /** Continuous global pixel coordinates (pixel centres at .5). */
 export function latLonToCanopyPx(lat: number, lon: number): { col: number; row: number } {

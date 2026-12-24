@@ -152,7 +152,7 @@ export function App() {
   return (
     <div className="app">
       {/* The address hash names the page being shown (#/beds…), so move focus without touching it. */}
-      <a href="#main-content" className="skip-link" onClick={(e) => { e.preventDefault(); document.getElementById('main-content')?.focus(); }}>Skip to main content</a>
+      <a href="#main-content" className="skip-link" onClick={(e) => { e.preventDefault(); document.getElementById('main-content')?.focus(); }}>Skip to content</a>
       <header className="topbar">
         <button className="brand" onClick={() => setTab('today')} title={`Today · Jardin v${APP_VERSION}`}>
           <Icon name="sprout" size={20} className="brand-mark" /> Jardin <span className="brand-ver tabular">v{APP_VERSION}</span> <span className="brand-site">{garden.site.name}</span>

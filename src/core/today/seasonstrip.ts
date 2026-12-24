@@ -53,10 +53,6 @@ export function planCoverage(garden: Garden, todayIso: string): PlanCoverage | n
   };
 }
 
-const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
-/** 5 → "five" (small counts read better as words in a sentence). */
-export const countWord = (n: number) => WORDS[n] ?? String(n);
-
 /** "tomorrow", "in 9 days", "in 9 weeks", "in 4 months". */
 export function inWords(days: number): string {
   if (days <= 0) return 'today';

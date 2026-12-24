@@ -2,7 +2,7 @@
 // A probe sits in one spot at a time, so a probe belongs to at most one planting in the whole garden.
 import type { Bed, BedPlanting, Garden } from '../model/types.ts';
 import { PLANT_BY_ID } from '../crops/plants.ts';
-import { entityReading, isDry, probeDryBelow, sensorProblem, type EntityReading, type SensorProblem } from './sensors.ts';
+import { entityReading, isDry, probeDryBelow, type EntityReading } from './sensors.ts';
 
 export { DEFAULT_PROBE_DRY_BELOW, probeDryBelow } from './sensors.ts';
 
@@ -102,9 +102,6 @@ export function probeLabel(entityId: string, probes?: SoilProbe[]): string {
   const n = probeNumberFrom(entityId.replace(/^[^.]*\./, ''));
   return n != null ? `#${n}` : entityId.replace(/^[^.]*\./, '');
 }
-
-/** What is wrong with a probe's reading (offline, silent for 6 h+), or null when it is live. */
-export const probeProblem = (p: SoilProbe | undefined, nowMs: number): SensorProblem | null => sensorProblem(p?.reading, nowMs);
 
 // ---------- assignment ----------
 

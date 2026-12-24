@@ -179,7 +179,7 @@ const DEFAULT_EXT_FT = 0.063;
 /** Things lower than this above the ground are ignored (grass, mulch, low shrubs at the start of the ray). */
 const MIN_FT = 2;
 
-export const hfIndex = (hf: Heightfield, x: number, y: number) => {
+const hfIndex = (hf: Heightfield, x: number, y: number) => {
   const c = Math.floor((x - hf.x0) / hf.cell);
   const r = Math.floor((y - hf.y0) / hf.cell);
   return c < 0 || r < 0 || c >= hf.cols || r >= hf.rows ? -1 : r * hf.cols + c;

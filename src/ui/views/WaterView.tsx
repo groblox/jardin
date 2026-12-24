@@ -87,6 +87,23 @@ function BedTab({ bed, active, onClick }: { bed: Bed; active: boolean; onClick: 
   );
 }
 
+/** What is typed only reaches the garden once it names something that can hold back water. */
+function ValveField({ value, onChange }: { value: string | undefined; onChange: (id: string | undefined) => void }) {
+  const [typed, setTyped] = useState(value ?? '');
+  const id = typed.trim();
+  const change = (text: string) => {
+    setTyped(text);
+    const next = text.trim() || undefined;
+    if (!next || isValveEntity(next)) onChange(next);
+  };
+  return (
+    <>
+      <Field label="Valve / switch"><input list="ha-valves" value={typed} placeholder="switch.bed_1_valve" onChange={(e) => change(e.target.value)} /></Field>
+      {id.includes('.') && !isValveEntity(id) && <Status tone="warning">Not saved: Jardin only opens switch.*, valve.* or input_boolean.* entities.</Status>}
+    </>
+  );
+}
+
 type ChartTab = 'avail' | 'flow' | 'sensor';
 
 /**
@@ -417,8 +434,7 @@ function BedWater({ bed, entities }: { bed: Bed; entities: HaEntityLite[] }) {
             <datalist id="ha-sensors">{entities.filter((e) => e.id.startsWith('sensor.')).map((e) => <option key={e.id} value={e.id}>{e.name} ({e.state}{e.unit ?? ''})</option>)}</datalist>
             <datalist id="ha-valves">{entities.filter((e) => /^(switch|valve|input_boolean)\./.test(e.id)).map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</datalist>
             <Field label="Soil moisture sensor"><input list="ha-sensors" value={bed.irrigation.moistureEntity ?? ''} placeholder="sensor.bed_1_soil_moisture" onChange={(e) => setIrr({ moistureEntity: e.target.value || undefined })} /></Field>
-            <Field label="Valve / switch"><input list="ha-valves" value={valve ?? ''} placeholder="switch.bed_1_valve" onChange={(e) => setIrr({ valveEntity: e.target.value.trim() || undefined })} /></Field>
-            {valve?.includes('.') && !isValveEntity(valve) && <Status tone="warning">Jardin only opens switch.*, valve.* or input_boolean.* entities.</Status>}
+            <ValveField value={valve} onChange={(valveEntity) => setIrr({ valveEntity })} />
             {bed.irrigation.moistureEntity && (
               <>
                 <h4>Sensor calibration</h4>

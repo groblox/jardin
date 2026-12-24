@@ -122,7 +122,7 @@ export function JournalView() {
     if (e.kind !== 'harvest') {
       delete e.qty;
       delete e.unit;
-    } else e.unit = e.unit ?? 'lb';
+    }
     const was = garden.journal.find((x) => x.id === e.id);
     if (was && (was.plantId !== e.plantId || was.bedId !== e.bedId)) delete e.plantingId;
     update((g) => ({ ...g, journal: g.journal.map((x) => (x.id === e.id ? e : x)) }));

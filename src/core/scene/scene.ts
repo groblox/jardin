@@ -54,7 +54,7 @@ export interface SceneModel {
 }
 
 /** How big a crop has grown `days` after going in, from a seedling (0.15) to full size (1). */
-export const grownFraction = (plant: PlantType, days: number): number => clamp(days / (plant.daysToMaturity * 0.7), 0.15, 1);
+const grownFraction = (plant: PlantType, days: number): number => clamp(days / (plant.daysToMaturity * 0.7), 0.15, 1);
 
 export function buildScene(garden: Garden, date: Date): SceneModel {
   const { site } = garden;

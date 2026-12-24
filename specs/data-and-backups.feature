@@ -71,6 +71,12 @@ Feature: Keep my garden safe
     Then a backup from before holds all the beds
 
   @api
+  Scenario: Versions replaced within a moment of each other are all kept
+    Given Jardin is running
+    When 4 saves arrive one right after another
+    Then the backups hold every version that was replaced
+
+  @api
   Scenario: A file that cannot be read is never replaced
     Given the saved garden file is cut off in the middle
     When Jardin starts

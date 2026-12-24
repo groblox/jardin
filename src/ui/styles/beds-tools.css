@@ -231,7 +231,7 @@ button.dock-brush-info:hover { background: none; }
 .beds-dock button.primary.small,
 .beds-dock button.small {
   border-radius: 999px;
-  min-height: 36px;
+  min-height: 40px;
   padding: 4px 14px;
 }
 .picker-list {

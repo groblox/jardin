@@ -73,5 +73,5 @@ Feature: Watch the weather
 
   @browser
   Scenario: Read the forecast
-    Given Jardin is open on "Forecast"
+    Given Jardin is open on "Weather"
     Then I see the coming days with their highs and lows in °F

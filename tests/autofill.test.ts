@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { applyPlan, canPlaceAnywhere, fillCandidates, planFill, plantsPlaced } from '../src/core/planning/autofill/plan.ts';
+import { applyPlan, canPlaceAnywhere, fillCandidates, planFill } from '../src/core/planning/autofill/plan.ts';
 import { emptySquares, squaresFor, unitsFor, type FillBed, type FillOptions } from '../src/core/planning/autofill/model.ts';
 import { bedWarnings, plantCount } from '../src/core/planning/bed.ts';
 import { newBed } from '../src/core/gardenfile/defaults.ts';
@@ -49,7 +49,7 @@ describe('auto-fill placement', () => {
     expect(by('lettuce')).toMatchObject({ wanted: 6, placed: 6, squares: 2 });
     const lettuce = plan.proposals.filter((p) => p.planting.plantId === 'lettuce').map((p) => plantCount(p.planting, getPlant('lettuce'))).sort();
     expect(lettuce).toEqual([2, 4]);
-    expect(plantsPlaced(plan.proposals.filter((p) => p.role === 'pick'))).toBe(10);
+    expect(plan.proposals.filter((p) => p.role === 'pick').reduce((n, p) => n + plantCount(p.planting, getPlant(p.planting.plantId)), 0)).toBe(10);
     expect(unitsFor(getPlant('lettuce'), 6)).toBe(2);
     expect(squaresFor(getPlant('pumpkin'), 1)).toBe(9);
   });

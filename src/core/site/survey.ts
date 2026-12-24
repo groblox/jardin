@@ -356,7 +356,7 @@ export function osmToBuildings(site: Site, ways: OsmWay[], anchor: GeoAnchor): B
   return out;
 }
 
-export function polygonCentroid(pts: Pt[]): Pt {
+function polygonCentroid(pts: Pt[]): Pt {
   let a = 0;
   let cx = 0;
   let cy = 0;

@@ -85,11 +85,6 @@ export async function fetchArchive(lat: number, lon: number, start: string, end:
   return parseDaily(json, '9999-12-31').map((w) => ({ ...w, forecast: false }));
 }
 
-/** Map MM-DD → weather from a reference year, used as "normals" beyond the forecast horizon. */
-export function normalsFrom(days: DailyWeather[]): Map<string, DailyWeather> {
-  return new Map(days.map((d) => [d.date.slice(5), d]));
-}
-
 export function distanceKm(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
   const k = Math.PI / 180;
   const dLat = (b.lat - a.lat) * k;

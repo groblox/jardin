@@ -67,14 +67,6 @@ export function addMarks(marks: AgendaMarks | undefined, ids: string[], mark: Ag
   return next;
 }
 
-/** Take the marks off again (Undo). */
-export function removeMarks(marks: AgendaMarks | undefined, ids: string[]): AgendaMarks | undefined {
-  if (!marks) return marks;
-  const next = { ...marks };
-  for (const id of ids) delete next[id];
-  return Object.keys(next).length ? next : undefined;
-}
-
 /** "Snoozed until Thu, Nov 12" for the toast. */
 export function markMessage(mark: AgendaMark, fmt: (iso: string) => string): string {
   if (mark.kind === 'snooze') return `Snoozed until ${fmt(mark.until ?? mark.on)}`;

@@ -21,6 +21,10 @@ export interface OpenPage {
   page: Page;
   /** Console errors, uncaught errors and WebGL complaints so far. */
   problems: string[];
+  /** How long the first view took to show, from asking for the page. */
+  readyMs: number;
+  /** Addresses of everything the page had fetched by then. */
+  fetched: string[];
   close: () => Promise<void>;
 }
 
@@ -43,10 +47,14 @@ export async function openJardin(browser: Browser, { hash = '', ...options }: Te
     if (route.request().resourceType() === 'image') return route.fulfill({ contentType: 'image/svg+xml', headers: { 'Access-Control-Allow-Origin': '*' }, body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#7d8f63"/></svg>' });
     return /^(data|blob):/.test(route.request().url()) ? route.continue() : route.abort();
   });
+  const requests: string[] = [];
+  page.on('request', (r) => requests.push(r.url()));
+  const start = performance.now();
   await page.goto(`${app.base}/${hash}`);
   await page.locator('main .view:visible, main .site2:visible').first().waitFor();
+  const readyMs = performance.now() - start;
   return {
-    app, page, problems,
+    app, page, problems, readyMs, fetched: [...requests],
     async close() {
       await context.close();
       await app.stop();

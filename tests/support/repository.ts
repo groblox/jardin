@@ -38,7 +38,7 @@ export interface Source {
 export function sources(): Source[] {
   return publishedFiles().filter((f) => /^(src|server|scripts)\/.*\.tsx?$/.test(f)).map((file) => {
     const text = readFileSync(file, 'utf8');
-    const names = [...text.matchAll(/(?:\bfrom|\bimport|\bnew URL)\s*\(?\s*'([^']+)'/g)].map((m) => m[1]);
+    const names = [...text.matchAll(/(?:\bfrom|\bimport)\s*\(?\s*'([\w@./-]+)'|\bnew URL\(\s*'(\.[\w./-]+)'/g)].map((m) => m[1] ?? m[2]);
     return {
       file, text, lines: text.split('\n').length - 1,
       imports: names.map((name) => (name.startsWith('.') ? posix.join(dirname(file), name) : name)),

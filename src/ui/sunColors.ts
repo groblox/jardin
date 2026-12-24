@@ -5,13 +5,13 @@ const DARK = ['#24221f', '#45361b', '#735214', '#a8740f', '#d99a1f', '#ffc95a'];
 
 const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
 
-export function isDark(): boolean {
+function isDark(): boolean {
   const t = document.documentElement.dataset.theme;
   if (t) return t === 'dark';
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
 }
 
-export function rampRGB(t: number, dark = isDark()): [number, number, number] {
+function rampRGB(t: number, dark = isDark()): [number, number, number] {
   const stops = (dark ? DARK : LIGHT).map(hex);
   const x = Math.max(0, Math.min(1, t)) * (stops.length - 1);
   const i = Math.min(stops.length - 2, Math.floor(x));
@@ -24,11 +24,6 @@ export function rampCss(t: number, dark = isDark()): string {
   return `rgb(${r},${g},${b})`;
 }
 
-export function rampGradient(dark = isDark()): string {
-  return `linear-gradient(90deg, ${(dark ? DARK : LIGHT).join(',')})`;
-}
-
-export const SUN_SCALE_MAX = 12; // hours
 export const DLI_SCALE_MAX = 50; // mol/m²/day
 
 export function cssVar(name: string): string {

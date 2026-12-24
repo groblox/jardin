@@ -3,7 +3,7 @@
 import type { Bed, NutrientLevel, Site, SoilTest, SoilType } from '../model/types.ts';
 import { PLANT_BY_ID, type PlantType } from './plants.ts';
 
-export function latestSoilTest(bed: Bed): SoilTest | undefined {
+function latestSoilTest(bed: Bed): SoilTest | undefined {
   return [...(bed.soilTests ?? [])].sort((a, b) => b.date.localeCompare(a.date))[0];
 }
 

@@ -10,7 +10,7 @@ import { best, explain, placeCrop } from './place.ts';
 import { fillBefore, fillFollowOns } from './shoulders.ts';
 import type { BedPlanting, Garden } from '../../model/types.ts';
 import { PLANTS, PLANT_BY_ID, type PlantType } from '../../crops/plants.ts';
-import { bedWarnings, plantCount, type Warning } from '../bed.ts';
+import { bedWarnings, type Warning } from '../bed.ts';
 import { occupancyDays } from '../occupancy.ts';
 import { plantingHow } from '../seedstart.ts';
 
@@ -202,6 +202,3 @@ export function applyPlan(g: Garden, plan: FillPlan, skip: ReadonlySet<string> =
   if (!byBed.size) return g;
   return { ...g, beds: g.beds.map((b) => (byBed.has(b.id) ? { ...b, plantings: [...b.plantings, ...byBed.get(b.id)!] } : b)) };
 }
-
-/** Plants the plan puts in, counting each planting as the Beds page does. */
-export const plantsPlaced = (ps: Proposal[]) => ps.reduce((n, p) => n + plantCount(p.planting, PLANT_BY_ID[p.planting.plantId]), 0);

@@ -17,7 +17,7 @@ export const HEAT_CSS = `linear-gradient(90deg, ${HEAT_STOPS.map((c, i) => `rgb(
 
 /** Scan height colours: low = cyan, 30 ft = green, 60 ft = yellow, 100 ft+ = orange-red. */
 const SCAN_STOPS: [number, [number, number, number]][] = [[0, [120, 220, 255]], [30, [80, 230, 120]], [60, [250, 220, 60]], [100, [255, 90, 60]]];
-export function scanColor(ft: number): [number, number, number] {
+function scanColor(ft: number): [number, number, number] {
   for (let i = 1; i < SCAN_STOPS.length; i++) {
     const [h1, c1] = SCAN_STOPS[i];
     if (ft <= h1) {

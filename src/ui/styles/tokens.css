@@ -171,6 +171,6 @@
 /* Squares too small for words (wide beds on a phone): the picture and a smaller badge only. */
 @media (max-width: 900px) {
   :root {
-    --topbar-h: 38px;
+    --topbar-h: 40px;
   }
 }

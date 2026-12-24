@@ -1,8 +1,8 @@
 // Phase 2 ("Today, all year round"): done/snooze/skip marks, season strip, next jobs in the plan,
 // sensor freshness, journal defaults, deep links.
 import { describe, it, expect } from 'vitest';
-import { addMarks, applyMarks, isDatedId, isHidden, makeMark, markMessage, pruneMarks, removeMarks } from '../src/core/today/agendamarks.ts';
-import { countWord, inWords, nextFrosts, nextInPlan, planCoverage } from '../src/core/today/seasonstrip.ts';
+import { addMarks, applyMarks, isDatedId, isHidden, makeMark, markMessage, pruneMarks } from '../src/core/today/agendamarks.ts';
+import { inWords, nextFrosts, nextInPlan, planCoverage } from '../src/core/today/seasonstrip.ts';
 import { agoWords, freshValues, sensorProblem, STALE_AFTER_HOURS } from '../src/core/water/sensors.ts';
 import { defaultJournalKind, somethingToHarvest } from '../src/core/planning/journal.ts';
 import { agendaTarget, appLink, buildHash, notificationTarget, parseHash } from '../src/core/model/links.ts';
@@ -79,7 +79,6 @@ describe('done / snooze / not this year', () => {
     expect(pruneMarks({ a: makeMark('done', '2026-01-01') }, TODAY)).toBeUndefined();
     const after = addMarks(kept, ['water-b2'], makeMark('done', TODAY), TODAY);
     expect(Object.keys(after)).toContain('water-b2');
-    expect(removeMarks(after, ['water-b2', 'risk-x', dated, 'soiltest'])).toBeUndefined();
   });
 
   it('says what happened', () => {
@@ -119,10 +118,6 @@ describe('season strip', () => {
     expect(planCoverage(both, TODAY)).toEqual({ year: 2026, plantings: 1, bedsPlanned: 1, beds: 2, firstUnplannedBedId: 'b1' });
     expect(planCoverage(both, '2026-12-01')).toEqual({ year: 2027, plantings: 1, bedsPlanned: 1, beds: 2, firstUnplannedBedId: 'b3' });
     expect(planCoverage(garden([]), TODAY)).toBeNull();
-  });
-
-  it('writes small counts as words', () => {
-    expect([0, 1, 5, 10, 11, 24].map(countWord)).toEqual(['no', 'one', 'five', 'ten', '11', '24']);
   });
 
   it('puts a countdown in words', () => {

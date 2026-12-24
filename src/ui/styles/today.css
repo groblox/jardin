@@ -10,6 +10,8 @@ button.wx-strip { display: flex; }
 .wx-rain { color: var(--series-1); font-weight: 600; }
 
 .harvest-list { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; }
+/* The tint takes contrast away from the quiet text. */
+.agenda-item.p0 .muted { color: var(--text-secondary); }
 .harvest-list li { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--grid); flex-wrap: wrap; }
 .hl-icon { font-size: 18px; width: 24px; text-align: center; }
 .quicklog { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 8px; }
@@ -35,7 +37,6 @@ button.link-row:hover:not(:disabled) { background: var(--surface-2); }
 .strip-frostcheck { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-top: 8px; border-top: 1px solid var(--grid); }
 .next-plan h3 { margin-bottom: 4px; }
 .next-when { flex: none; white-space: nowrap; }
-.snooze-choices { align-items: center; flex-wrap: wrap; }
 .today-hero h1 { font-family: var(--font-display); font-weight: 600; letter-spacing: -0.01em; font-optical-sizing: auto; }
 
 /* Today hero: a wash from today's weather (frost, rain, a clear sky), else the season (core/heromood.ts). */

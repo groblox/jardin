@@ -53,6 +53,7 @@ summary.task-month-head::before {
   content: '▸'; font-size: 12px; color: var(--text-muted); width: 12px;
   display: inline-block; transition: transform 120ms ease;
 }
+@media (pointer: coarse) { summary.task-month-head { padding: 11px 0; } }
 details.task-month[open] > summary.task-month-head::before { transform: rotate(90deg); }
 .seedlings li { padding: 7px 0; }
 

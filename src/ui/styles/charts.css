@@ -1,8 +1,4 @@
 /* Charts, meters and the sun path. */
-.stat { background: var(--surface-2); border-radius: 10px; padding: 8px 10px; }
-.stat-label { font-size: 12px; color: var(--text-secondary); }
-.stat-value { font-size: 22px; font-weight: 650; }
-.stat-sub { font-size: 11px; color: var(--text-muted); }
 .chart-title { font-weight: 600; font-size: 13px; margin-bottom: 4px; }
 .chart .baseline { stroke: var(--axis); stroke-width: 1; }
 .chart .forecast-band { fill: var(--surface-2); }

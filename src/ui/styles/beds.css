@@ -147,7 +147,7 @@ button.toggle-on { border-color: var(--accent); background: var(--accent-soft); 
     padding-bottom: 68px;
   }
   .beds-view .bed-tabs button {
-    min-height: 36px;
+    min-height: 40px;
     padding: 4px 10px;
   }
   .beds-view .sfg {

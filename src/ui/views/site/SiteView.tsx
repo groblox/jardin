@@ -62,6 +62,7 @@ export function SiteView() {
 
   return (
     <div ref={root} className={`site2 ${photoOpen && !phone ? 'with-photo' : ''}`} style={{ height }}>
+      <h1 className="visually-hidden">Site &amp; sun</h1>
       {photoOpen && !phone && <div className="photo-col"><PhotoPanel editor={editor} /></div>}
       {flat ? (
         <SiteMap editor={editor} />

@@ -11,7 +11,7 @@ import { cellsFor, sowIndoorsDate, startsIndoors } from './seedstart.ts';
 import { fmtDate, isoDate, parseIso } from '../shared/util.ts';
 
 /** Typical germination of fresh seed (fraction). Planning figures, not guarantees. */
-export const GERMINATION: Record<string, number> = {
+const GERMINATION: Record<string, number> = {
   tomato: 0.85, 'cherry-tomato': 0.85, pepper: 0.75, eggplant: 0.7, lettuce: 0.8, 'leaf-lettuce': 0.8, spinach: 0.7,
   kale: 0.8, chard: 0.75, broccoli: 0.8, cabbage: 0.8, cauliflower: 0.75, carrot: 0.6, beet: 0.7, radish: 0.85,
   turnip: 0.8, onion: 0.7, scallion: 0.7, leek: 0.7, pea: 0.8, bean: 0.8, 'pole-bean': 0.8, cucumber: 0.85,
@@ -88,7 +88,7 @@ export interface SeedNeed {
   note?: string;
 }
 
-export function seedAge(p: SeedPacket, seasonYear: number): number | null {
+function seedAge(p: SeedPacket, seasonYear: number): number | null {
   return p.year == null ? null : seasonYear - p.year;
 }
 
@@ -114,7 +114,7 @@ export function loggedTest(p: SeedPacket): GerminationTest | null {
   return p.germination && !germinationError(p.germination) ? p.germination : null;
 }
 
-export function germinationRate(t: GerminationTest): number {
+function germinationRate(t: GerminationTest): number {
   return t.sprouted / t.tested;
 }
 
@@ -165,7 +165,7 @@ export function expectedGermination(plantId: string, packet: SeedPacket | undefi
 }
 
 /** Usable packets for a crop, freshest first. */
-export function packetsFor(garden: Garden, plantId: string): SeedPacket[] {
+function packetsFor(garden: Garden, plantId: string): SeedPacket[] {
   return (garden.seeds ?? [])
     .filter((p) => p.plantId === plantId && p.amount !== 'empty')
     .sort((a, b) => (b.year ?? 0) - (a.year ?? 0));

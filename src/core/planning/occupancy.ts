@@ -15,7 +15,7 @@ export interface Interval {
 const FAR = 3650;
 
 /** Ideal start date for a crop in a season, by method. */
-export function idealStart(plant: PlantType, method: BedPlanting['method'], season: Season): Date {
+function idealStart(plant: PlantType, method: BedPlanting['method'], season: Season): Date {
   const t = plantTimeline(plant, season);
   if (method === 'transplant') return t.transplant ?? t.directSow?.[0] ?? t.fallSow ?? season.lastFrost;
   return t.directSow?.[0] ?? t.transplant ?? t.fallSow ?? season.lastFrost;

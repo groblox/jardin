@@ -153,11 +153,10 @@ input.full { width: 100%; }
   .table-scroll .table:not(.stack) tr > :first-child { position: sticky; left: 0; z-index: 1; background: var(--surface-1); }
   .table.heat td:first-child .muted { display: none; } }
 @media (pointer: coarse) {
-  button.small { min-height: 36px; padding: 4px 12px; font-size: 13px; }
-  button.link { min-height: 36px; padding: 0 6px; }
-  button.link.small { min-height: 36px; }
+  button.small { min-height: 40px; padding: 4px 12px; font-size: 13px; }
+  button.link { min-height: 40px; padding: 0 6px; }
   button.icon-btn { width: 40px; height: 40px; }
-  .segmented button { min-height: 36px; }
+  .segmented button { min-height: 40px; }
   .segmented.small button { font-size: 13px; padding: 4px 12px; }
   .north { top: 152px; right: 14px; }
   .step { min-height: 60px; } }
@@ -174,7 +173,7 @@ input.full { width: 100%; }
 .chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px 2px 6px; border-radius: 999px; background: var(--surface-2); font-size: 13px; border: 1px solid transparent; min-height: 0; line-height: 1.5; }
 button.chip { cursor: pointer; padding: 3px 10px; }
 button.chip:hover { border-color: var(--accent); }
-@media (pointer: coarse) { button.chip { min-height: 36px; } }
+@media (pointer: coarse) { button.chip { min-height: 40px; } }
 .inset-note { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
 .nowrap { white-space: nowrap; }
 button.chip.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
@@ -420,7 +419,7 @@ details.task-month:first-of-type { border-top: none; padding-top: 0; margin-top:
 
 @media (max-width: 900px) {
 
-  /* Slimmer mobile top bar (38px content height below status bar safe area) */
+  /* Slimmer mobile top bar (40px content height below status bar safe area) */
   .topbar {
     height: calc(var(--topbar-h) + var(--safe-top));
     min-height: calc(var(--topbar-h) + var(--safe-top));
@@ -428,9 +427,9 @@ details.task-month:first-of-type { border-top: none; padding-top: 0; margin-top:
     padding: var(--safe-top) calc(12px + var(--safe-right)) 0 calc(10px + var(--safe-left));
   }
   .topbar button.icon-btn {
-    width: 30px;
-    height: 30px;
-    min-height: 30px;
+    width: 32px;
+    height: 40px;
+    min-height: 40px;
   }
   .toast {
     bottom: calc(var(--bottom-bar-h) + 12px);

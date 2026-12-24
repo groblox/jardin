@@ -62,10 +62,8 @@ button.more-item.active { background: var(--accent-soft); color: var(--accent); 
 .more-version { text-align: center; margin: 4px 0 2px; }
 @media (max-width: 480px) {
   .save-label { display: none; } }
-.skip-link { position: fixed; top: 8px; left: 8px; z-index: 100; padding: 8px 14px; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 600; text-decoration: none; transform: translateY(-150%); transition: transform 0.15s ease; }
+.skip-link { position: fixed; top: 8px; left: 8px; z-index: 100; padding: 8px 14px; border-radius: 8px; background: var(--accent); color: var(--accent-ink); font-weight: 600; text-decoration: none; transform: translateY(-150%); transition: transform 0.15s ease; }
 .skip-link:focus { transform: translateY(0); outline: 2px solid var(--text-primary); outline-offset: 2px; }
-@media (pointer: coarse) {
-  button.wx-chip { min-height: 36px; } }
 .app-banner { position: sticky; z-index: 9; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 16px; background: var(--accent-soft); border-bottom: 1px solid var(--border); font-size: 13px; }
 .app-banner.warning { background: color-mix(in srgb, var(--warning) 22%, var(--surface-1)); }
 .save-state.conflict { color: var(--warning-ink); font-weight: 600; }
@@ -102,7 +100,7 @@ button.more-item.active { background: var(--accent-soft); color: var(--accent); 
 }
 @media (max-width: 900px) {
   .topbar button.brand {
-    min-height: 30px;
+    min-height: 40px;
     padding: 2px 4px;
     font-size: 15px;
     gap: 5px;
@@ -123,7 +121,7 @@ button.more-item.active { background: var(--accent-soft); color: var(--accent); 
   .topbar button.wx-chip::after {
     content: '';
     position: absolute;
-    inset: -6px -4px;
+    inset: -8px -4px;
   }
   .topbar button.wx-chip > span:first-child {
     font-size: 14px;

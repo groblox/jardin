@@ -6,7 +6,6 @@ export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 export const cToF = (c: number) => c * 1.8 + 32;
 export const fToC = (f: number) => (f - 32) / 1.8;
 export const mmToIn = (mm: number) => mm / 25.4;
-export const inToMm = (inch: number) => inch * 25.4;
 /** One inch of water over one square foot, in US gallons. */
 export const GAL_PER_IN_SQFT = 0.623;
 

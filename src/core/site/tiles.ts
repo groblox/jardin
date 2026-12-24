@@ -5,8 +5,8 @@ import { EARTH_R, FT_PER_M, fromMercator, latLonToMap, mapToLatLon, siteAnchor, 
 import { DEG } from '../shared/util.ts';
 
 export const TILE_PX = 256;
-export const MAX_IMAGERY_ZOOM = 19;
-export const IMAGERY_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+const MAX_IMAGERY_ZOOM = 19;
+const IMAGERY_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 export const IMAGERY_ATTRIBUTION = 'Powered by Esri · Imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community';
 
 export interface PlacedTile {
@@ -19,11 +19,6 @@ export interface PlacedTile {
 }
 
 const WORLD_M = 2 * Math.PI * EARTH_R;
-
-/** Ground feet per tile pixel at zoom z. */
-export function tileFtPerPx(lat: number, z: number): number {
-  return ((WORLD_M * Math.cos(lat * DEG)) / (TILE_PX * 2 ** z)) * FT_PER_M;
-}
 
 /** Highest-useful zoom for a view showing `pxPerFt` device pixels per foot. */
 export function chooseZoom(lat: number, pxPerFt: number): number {

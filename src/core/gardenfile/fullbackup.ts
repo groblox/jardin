@@ -4,7 +4,7 @@
 import type { Garden } from '../model/types.ts';
 import { gardenProblem } from './problems.ts';
 
-export const FULL_BACKUP_FORMAT = 'jardin-full-backup';
+const FULL_BACKUP_FORMAT = 'jardin-full-backup';
 /** The largest request body the server accepts (the server imports this, so the two can't drift). */
 export const MAX_REQUEST_BYTES = 25_000_000;
 /** A backup file is read into one string, which browsers cap at a little over this. */

@@ -6,7 +6,7 @@ import { bedCentre, edgeAngles, inBed } from './bedgeo.ts';
 import type { ThingRef } from './edit.ts';
 import { lotPolygon } from './lot.ts';
 
-export function distanceToSegment(px: number, py: number, x1: number, y1: number, x2: number, y2: number): number {
+function distanceToSegment(px: number, py: number, x1: number, y1: number, x2: number, y2: number): number {
   const dx = x2 - x1;
   const dy = y2 - y1;
   const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / (dx * dx + dy * dy || 1)));

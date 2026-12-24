@@ -98,7 +98,7 @@ button.am-item.danger { color: var(--critical-ink); }
 @media (pointer: coarse) {
   .am-trigger { width: 40px; height: 40px; }
   button.am-item { min-height: 44px; font-size: 14px; }
-  .am-chips .chip { min-height: 38px; padding: 4px 11px; }
+  .am-chips .chip { min-height: 40px; padding: 4px 11px; }
 }
 @media (max-width: 900px) {
   .bs-foot {

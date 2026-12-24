@@ -6,10 +6,6 @@ import { cellsOf, occupancyAt, plantingInterval } from './occupancy.ts';
 import { rotationIssues } from './rotation.ts';
 import { dirOnBed } from '../site/bedgeo.ts';
 
-export function plantingCells(pl: BedPlanting, _plant?: PlantType): [number, number][] {
-  return cellsOf(pl);
-}
-
 export function plantCount(pl: BedPlanting, plant: PlantType): number {
   return pl.count ?? (plant.span === 1 ? plant.perSquare : 1);
 }

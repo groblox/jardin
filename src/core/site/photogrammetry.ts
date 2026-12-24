@@ -47,7 +47,7 @@ export interface CameraFailure {
 const det3 = (m: M3) =>
   m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6]);
 
-export function inv3(m: M3): M3 {
+function inv3(m: M3): M3 {
   const d = det3(m);
   const r = [
     m[4] * m[8] - m[5] * m[7], m[2] * m[7] - m[1] * m[8], m[1] * m[5] - m[2] * m[4],
@@ -281,9 +281,4 @@ export function heightAt(cam: Camera, base: Vec2, topPx: Vec2): number {
   const c2 = v * a[2] - a[1];
   const d2 = b[1] - v * b[2];
   return (c1 * d1 + c2 * d2) / (c1 * c1 + c2 * c2);
-}
-
-/** Shadow-ratio method on one top-down photo: h = h_ref × L / L_ref (same photo, flat ground). */
-export function heightFromShadow(refHeightFt: number, refShadowLen: number, shadowLen: number): number {
-  return refShadowLen > 0 ? (refHeightFt * shadowLen) / refShadowLen : NaN;
 }

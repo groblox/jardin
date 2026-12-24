@@ -14,13 +14,13 @@ export const SOILS: Record<SoilType, { label: string; fc: number; wp: number }> 
 };
 
 /** Default fraction of available water that may be used before plants are stressed. */
-export const MAD = 0.5;
+const MAD = 0.5;
 
 /**
  * FAO-56 (Table 22) depletion fractions p: how much of the available water a crop can use
  * before it starts to suffer. Shallow-rooted greens are far less forgiving than squash.
  */
-export const MAD_BY_PLANT: Record<string, number> = {
+const MAD_BY_PLANT: Record<string, number> = {
   tomato: 0.4, 'cherry-tomato': 0.4, pepper: 0.3, eggplant: 0.45, potato: 0.35, lettuce: 0.3, 'leaf-lettuce': 0.3,
   spinach: 0.2, kale: 0.45, chard: 0.45, broccoli: 0.45, cabbage: 0.45, cauliflower: 0.45, carrot: 0.35, beet: 0.5,
   radish: 0.3, turnip: 0.5, onion: 0.3, scallion: 0.3, garlic: 0.3, leek: 0.3, pea: 0.35, bean: 0.45, 'pole-bean': 0.45,
@@ -49,12 +49,12 @@ export function bedMad(bed: Bed, date: Date): number {
   return Number.isFinite(m) ? m : MAD;
 }
 
-export function bedAreaSqFt(bed: Bed) {
+function bedAreaSqFt(bed: Bed) {
   return bed.widthFt * bed.lengthFt;
 }
 
 /** Effective root-zone depth (inches), limited by bed soil depth. */
-export function rootZoneIn(bed: Bed): number {
+function rootZoneIn(bed: Bed): number {
   let maxRoot = 0;
   for (const pl of bed.plantings) {
     const p = PLANT_BY_ID[pl.plantId];

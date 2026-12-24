@@ -9,6 +9,7 @@
 // 30 past + 16 forecast days with a seasonal temperature curve, about 30% wet days, hourly temperature,
 // humidity and rain, and a frost tomorrow night so that frost alerts show up.
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import type { DailyWeather, WeatherBundle } from '../src/core/model/types.ts';
 
 const DAY = 86_400_000;
@@ -58,7 +59,7 @@ export function asOpenMeteo(w: ReturnType<typeof syntheticWeather>) {
   };
 }
 
-if (import.meta.main) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [dir, lat = '39.95', lon = '-75.16', today = new Date(Date.now() + UTC_OFFSET * 1000).toISOString().slice(0, 10)] = process.argv.slice(2);
   if (!dir) {
     console.error('Usage: node scripts/fake-weather.ts <dataDir> [lat] [lon] [YYYY-MM-DD]');

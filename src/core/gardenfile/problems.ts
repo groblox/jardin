@@ -16,7 +16,7 @@ export function isMonthDay(v: unknown): v is string {
   return !!m && +m[1] >= 1 && +m[1] <= 12 && +m[2] >= 1 && +m[2] <= DAYS[+m[1] - 1];
 }
 
-export const isIsoDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-/.test(v) && isMonthDay(v.slice(5));
+const isIsoDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-/.test(v) && isMonthDay(v.slice(5));
 
 /** Whether something on the site map has a place and a size. */
 export function obstacleIsSound(o: Bag): boolean {

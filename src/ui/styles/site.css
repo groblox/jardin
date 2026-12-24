@@ -78,7 +78,7 @@ h3.sub { margin: 10px 0 0; font-size: 14px; }
   .map-legend.collapsed { padding: 3px; }
   .map-legend.collapsed > :not(.legend-toggle) { display: none; } }
 @media (pointer: coarse) {
-  .map-tools button { min-height: 38px; }
+  .map-tools button { min-height: 40px; }
   .map-zoom button { width: 40px; min-height: 40px; } }
 @media (max-width: 480px) {
   .map-tools .tool-icon { display: none; }
