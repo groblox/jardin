@@ -2,5 +2,5 @@
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
-  test: { include: ['tests/specs/browser.spec.ts'], maxConcurrency: 6, testTimeout: 60_000, hookTimeout: 60_000 },
+  test: { include: ['tests/specs/browser.run.ts'], maxConcurrency: 6, testTimeout: 60_000, hookTimeout: 60_000 },
 });
