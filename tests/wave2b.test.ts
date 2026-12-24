@@ -1,8 +1,8 @@
 // Settings status lines (7.3) and the Today hero's weather/season wash (9.9).
 import { describe, it, expect } from 'vitest';
-import { heroMood, seasonOf } from '../src/core/heromood.ts';
+import { heroMood, seasonOf } from '../src/core/today/heromood.ts';
 import { claudeCardStatus, haCardStatus, notifyCardStatus, sensorsCardStatus } from '../src/ui/settingsStatus.ts';
-import type { DailyWeather, NotifySettings } from '../src/core/types.ts';
+import type { DailyWeather, NotifySettings } from '../src/core/model/types.ts';
 
 const day = (over: Partial<DailyWeather>): DailyWeather => ({ date: '2026-11-10', tMaxC: 18, tMinC: 8, precipMm: 0, et0Mm: 2, forecast: false, ...over });
 

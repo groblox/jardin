@@ -1,24 +1,25 @@
-import { useGarden, type Tab } from './store.tsx';
-import { TodayView } from './views/TodayView.tsx';
+import { useGarden } from './state/garden.tsx';
+import type { Tab } from './state/useNavigation.ts';
+import { TodayView } from './views/today/TodayView.tsx';
 import { HealthView } from './views/HealthView.tsx';
 import { JournalView } from './views/JournalView.tsx';
-import { BedsView } from './views/BedsView.tsx';
+import { BedsView } from './views/beds/BedsView.tsx';
 import { PlanView } from './views/PlanView.tsx';
 import { WaterView } from './views/WaterView.tsx';
 import { ForecastView } from './views/ForecastView.tsx';
-import { SettingsView } from './views/SettingsView.tsx';
+import { SettingsView } from './views/settings/SettingsView.tsx';
 import { Icon, type IconName } from './components/Icon.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { LoginScreen } from './components/LoginScreen.tsx';
 import { api } from './api.ts';
-import { APP_VERSION } from '../core/serverFeatures.ts';
+import { APP_VERSION } from '../core/shared/serverFeatures.ts';
 import { Status } from './components/Field.tsx';
 import { Activity, Suspense, lazy, useEffect, useState, type ReactNode } from 'react';
-import { cToF } from '../core/util.ts';
-import { WEATHER_CODES } from '../core/weather.ts';
+import { cToF } from '../core/shared/util.ts';
+import { WEATHER_CODES } from '../core/weather/weather.ts';
 
 // Site & sun (LiDAR, 360° sky photos, photo height measurement, map survey) loads on demand (8.1).
-const SiteView = lazy(() => import('./views/SiteView.tsx').then((m) => ({ default: m.SiteView })));
+const SiteView = lazy(() => import('./views/site/SiteView.tsx').then((m) => ({ default: m.SiteView })));
 
 const TABS: { id: Tab; label: string; short?: string; icon: IconName; inMore?: boolean }[] = [
   { id: 'today', label: 'Today', icon: 'today' },
@@ -151,7 +152,7 @@ export function App() {
   return (
     <div className="app">
       {/* The address hash names the page being shown (#/beds…), so move focus without touching it. */}
-      <a href="#main-content" className="skip-link" onClick={(e) => { e.preventDefault(); document.getElementById('main-content')?.focus(); }}>Skip to main content</a>
+      <a href="#main-content" className="skip-link" onClick={(e) => { e.preventDefault(); document.getElementById('main-content')?.focus(); }}>Skip to content</a>
       <header className="topbar">
         <button className="brand" onClick={() => setTab('today')} title={`Today · Jardin v${APP_VERSION}`}>
           <Icon name="sprout" size={20} className="brand-mark" /> Jardin <span className="brand-ver tabular">v{APP_VERSION}</span> <span className="brand-site">{garden.site.name}</span>

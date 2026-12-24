@@ -1,11 +1,12 @@
 // Sowing depth and in-square layout ("how to plant this square"), learnt from the Loam planner's hole guide.
 import { describe, it, expect } from 'vitest';
-import { newBed, sampleGarden } from '../src/core/defaults.ts';
-import { getPlant, PLANTS } from '../src/core/plants.ts';
-import { germText, inchText, plantingGuide, sowDepthText, squareLayout } from '../src/core/seedstart.ts';
-import { gardenTasks } from '../src/core/tasks.ts';
-import { bedFillMix } from '../src/core/soil.ts';
-import type { BedPlanting } from '../src/core/types.ts';
+import { newBed } from '../src/core/gardenfile/defaults.ts';
+import { sampleGarden } from '../src/core/gardenfile/sample.ts';
+import { getPlant, PLANTS } from '../src/core/crops/plants.ts';
+import { germText, inchText, plantingGuide, sowDepthText, squareLayout } from '../src/core/planning/seedstart.ts';
+import { gardenTasks } from '../src/core/planning/tasks.ts';
+import { bedFillMix } from '../src/core/crops/soil.ts';
+import type { BedPlanting } from '../src/core/model/types.ts';
 
 const planting = (plantId: string, extra: Partial<BedPlanting> = {}): BedPlanting =>
   ({ id: 'a', plantId, col: 0, row: 0, method: 'direct', season: 2027, plannedOn: '2027-04-10', ...extra });

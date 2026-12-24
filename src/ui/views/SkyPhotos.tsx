@@ -1,18 +1,20 @@
 // Sun step: 360° sky photos as direct sun measurements at the spots where beds might go.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Site, SkyPhoto } from '../../core/types.ts';
-import { useGarden } from '../store.tsx';
+import type { Site, SkyPhoto } from '../../core/model/types.ts';
+import { useGarden } from '../state/garden.tsx';
 import { api } from '../api.ts';
-import { azElToPixel, classifySky, findSun, headingFromSun, localToUtc, photoSun, readPhotoMeta, type SkyMask } from '../../core/skyphoto.ts';
-import { daySamples, growingSeasonDates, horizonProfile, leafOn, pointDay } from '../../core/shade.ts';
-import { sunPosition } from '../../core/solar.ts';
-import { latLonToMap } from '../../core/geo.ts';
-import { lotPolygon } from '../../core/lot.ts';
-import { fmtDate, mod, uid } from '../../core/util.ts';
+import { azElToPixel, classifySky, findSun, headingFromSun, localToUtc, photoSun, readPhotoMeta, type SkyMask } from '../../core/sun/skyphoto.ts';
+import { daySamples, growingSeasonDates } from '../../core/sun/samples.ts';
+import { horizonProfile, pointDay } from '../../core/sun/spot.ts';
+import { leafOn } from '../../core/sun/transmission.ts';
+import { sunPosition } from '../../core/sun/solar.ts';
+import { latLonToMap } from '../../core/site/geo.ts';
+import { lotPolygon } from '../../core/site/lot.ts';
+import { fmtDate, mod, uid } from '../../core/shared/util.ts';
 import { fmtTime } from '../format.ts';
 import { Status } from '../components/Field.tsx';
 import { Click } from '../touch.ts';
-import type { MapMarker } from './PhotoMeasure.tsx';
+import type { MapMarker } from './site/useSiteEditor.ts';
 
 const AW = 1440; // analysis resolution (0.25° per pixel)
 const AH = 720;
@@ -228,7 +230,7 @@ function PhotoInspector({ photo, onClose, onChange, onPlace, onDelete }: {
   onPlace: () => void;
   onDelete: () => void;
 }) {
-  const { garden, weather, lidar } = useGarden();
+  const { garden, weather, shadeSite } = useGarden();
   const site = garden.site;
   const tz = weather?.timezone;
   const { px, err } = usePhotoPixels(photo.id);
@@ -272,11 +274,11 @@ function PhotoInspector({ photo, onClose, onChange, onPlace, onDelete }: {
   const model = useMemo(() => {
     if (photo.x == null || photo.y == null) return null;
     const dates = growingSeasonDates(site, new Date().getFullYear(), 4);
-    const hours = dates.reduce((s, d) => s + pointDay(site, photo.x!, photo.y!, 3, d, 20).sunHours, 0) / dates.length;
-    const skyline = horizonProfile(site, photo.x, photo.y, 3, dates[1], 2);
+    const hours = dates.reduce((s, d) => s + pointDay(shadeSite, photo.x!, photo.y!, 3, d, 20).sunHours, 0) / dates.length;
+    const skyline = horizonProfile(shadeSite, photo.x, photo.y, 3, dates[1], 2);
     return { hours, skyline };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [photo.x, photo.y, site.obstacles, site.shadeSource, lidar.hf, site.northDeg]);
+  }, [photo.x, photo.y, site.obstacles, site.shadeSource, shadeSite.scan, site.northDeg]);
 
   const sunHeading = useMemo(() => {
     if (!sunSpot || !photo.takenAt) return null;

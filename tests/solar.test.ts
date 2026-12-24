@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { sunPosition, sunTimes, clearSky } from '../src/core/solar.ts';
+import { sunPosition, sunTimes, clearSky } from '../src/core/sun/solar.ts';
 
 describe('sunPosition', () => {
   it('matches NOAA reference for Boulder at summer solstice noon', () => {

@@ -1,0 +1,93 @@
+/* Plan. */
+.plan-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+.plan-layout > div { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+@media (max-width: 900px) {
+  .plan-layout { grid-template-columns: minmax(0, 1fr); } }
+.chart .window-line { stroke: var(--text-muted); stroke-width: 2; opacity: 0.5; }
+@media (max-width: 900px) {
+  .table.stack td.st-title { font-weight: 600; }
+  .table.stack td.st-aside { color: var(--text-muted); text-align: right; }
+  .table.stack td.st-wide { grid-column: 1 / -1; }
+  .table.stack td.st-title { order: 1; }
+  .table.stack td.st-aside { order: 2; }
+  .table.stack td.st-wide { order: 5; } }
+.seed-rows { list-style: none; margin: 0; padding: 0; }
+.seed-row { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--grid); }
+.seed-row:last-child { border-bottom: none; }
+.seed-row.s-planted { opacity: 0.6; }
+.seed-dates { display: flex; flex-wrap: wrap; gap: 2px 14px; margin: 2px 0; }
+.seed-status { flex: none; display: flex; align-items: center; min-height: 28px; }
+.seed-state { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.seedlings { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.seedlings li { display: flex; gap: 8px; align-items: center; }
+.task-crops { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: center; }
+.task-crop { white-space: nowrap; }
+.task-howto { margin: 10px 0 0; }
+.now-group { margin-top: 10px; }
+.now-label { color: var(--text-secondary); font-weight: 600; margin-bottom: 4px; }
+@media (max-width: 700px) {
+  .seed-row { flex-wrap: wrap; }
+  .seed-status { width: 100%; padding-left: 38px; } }
+.table .num { text-align: right; }
+.seeds-table td { vertical-align: middle; }
+.packet-list { list-style: none; padding: 0; margin: 6px 0; display: flex; flex-direction: column; font-size: 13px; }
+.packet-list li { display: flex; gap: 8px; align-items: center; padding: 4px 0; border-bottom: 1px solid var(--grid); }
+.packet-list li.empty { opacity: 0.5; }
+.packet-list select { min-height: 28px; padding: 2px 6px; font-size: 12px; width: auto; }
+@media print {
+  .plan-view button, .plan-view input[type='checkbox'], .seed-box, .plan-view .sub-details { display: none !important; }
+  .plan-layout { grid-template-columns: minmax(0, 1fr) !important; } }
+/* A row of Plan's timeline opens that crop in Beds (3.11). */
+.gantt-row { cursor: pointer; outline: none; }
+.gantt-hit { fill: transparent; }
+.gantt-row:hover .gantt-hit, .gantt-row:focus-visible .gantt-hit { fill: var(--accent-soft); }
+.gantt-row:focus-visible .gantt-hit { stroke: var(--accent); stroke-width: 1.5; }
+@media print { .gantt-hit { fill: transparent !important; stroke: none !important; } }
+.plan-layout > .side-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+summary.task-month-head {
+  display: flex; align-items: baseline; gap: 6px; cursor: pointer;
+  font-weight: 650; font-size: 14px; padding: 4px 0; list-style: none; user-select: none;
+}
+summary.task-month-head::-webkit-details-marker { display: none; }
+summary.task-month-head::before {
+  content: '▸'; font-size: 12px; color: var(--text-muted); width: 12px;
+  display: inline-block; transition: transform 120ms ease;
+}
+@media (pointer: coarse) { summary.task-month-head { padding: 11px 0; } }
+details.task-month[open] > summary.task-month-head::before { transform: rotate(90deg); }
+.seedlings li { padding: 7px 0; }
+
+.task-verb {
+  font-size: 12px;
+  font-weight: 650;
+  min-width: 64px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.task-verb.k-direct-sow, .task-verb.k-transplant { color: var(--accent); }
+.task-verb.k-harvest { color: var(--series-2); }
+.task-verb.k-side-dress, .task-verb.k-prep { color: var(--text-muted); }
+
+.growing-row {
+  padding: 10px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.growing-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.growing-meter {
+  width: 88px;
+  flex: none;
+}
+
+.metric-row-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+
+@media (max-width: 640px) {
+  .metric-row-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* The rows of a section carry their own spacing. */
+.plan-section-body > * + * { margin-top: 0; }

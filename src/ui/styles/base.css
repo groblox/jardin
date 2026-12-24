@@ -1,0 +1,64 @@
+/* Plain elements: text, links, inputs, focus rings. */
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--page);
+  color: var(--text-primary);
+  font: 14px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+h2 { font-size: 20px; margin: 0; }
+h3 { font-size: 15px; margin: 0 0 10px; }
+h4 { font-size: 13px; margin: 14px 0 6px; color: var(--text-secondary); }
+p { margin: 6px 0; }
+code { font-size: 12px; background: var(--surface-2); padding: 1px 4px; border-radius: 4px; }
+
+button, input, select {
+  font: inherit;
+  color: inherit;
+}
+button {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 12px;
+  cursor: pointer;
+  min-height: 32px;
+}
+button:hover:not(:disabled) { background: var(--surface-2); }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+input, select {
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 8px;
+  min-height: 32px;
+  max-width: 100%;
+}
+input[type='checkbox'] { min-height: 0; }
+input[type='range'] { padding: 0; border: none; background: none; accent-color: var(--accent); }
+main { padding: 20px 20px 32px; max-width: 1440px; margin: 0 auto; }
+main:focus { outline: none; }
+code { overflow-wrap: anywhere; }
+@media (max-width: 900px) {
+  /* 16 px text in fields stops iOS zooming the page when one is focused. */
+  input:not([type='checkbox']):not([type='radio']):not([type='range']), select, textarea { font-size: 16px; } }
+@media (pointer: coarse) {
+/* Fingers need bigger targets than a mouse pointer. */
+  button { min-height: 40px; }
+  input, select { min-height: 40px; }
+  input[type='checkbox'], input[type='radio'] { width: 20px; height: 20px; min-height: 0; }
+  input[type='range'] { min-height: 32px; }
+  summary { padding: 12px 0; } }
+@media print {
+  body { background: #fff; }
+  main { padding: 0; max-width: none; } }
+@media (max-width: 900px) {
+/* With viewport-fit=cover the page runs under the status bar, the Dynamic Island (landscape) and the home
+   indicator; these keep everything inside the safe area. The insets are 0 in a desktop browser. */
+  main { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+
+  /* Align main content, floating docks, sheets, and toasts to --bottom-bar-h */
+  main {
+    padding: 10px max(16px, var(--safe-right)) calc(var(--bottom-bar-h) + 20px) max(16px, var(--safe-left));
+  } }

@@ -1,21 +1,15 @@
 // Measure obstacle heights from an oblique photo (Google Earth 3D, a drone, a photo from an
 // upstairs window). Match ≥ 4 ground points photo ↔ map, then click tops.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Obstacle, Pt } from '../../core/types.ts';
-import { useGarden } from '../store.tsx';
+import type { Obstacle, Pt } from '../../core/model/types.ts';
+import { useGarden } from '../state/garden.tsx';
+import type { MapMarker } from './site/useSiteEditor.ts';
 import { useElementWidth, useThemeVersion } from '../hooks.ts';
 import { fileToDataUrl, useImage } from '../image.ts';
-import { heightAt, mapToPhoto, photoToGround, solveCamera, type Vec2 } from '../../core/photogrammetry.ts';
+import { heightAt, mapToPhoto, photoToGround, solveCamera, type Vec2 } from '../../core/site/photogrammetry.ts';
 import { cssVar } from '../sunColors.ts';
 import { Status } from '../components/Field.tsx';
-import { bedCorners, type BedShape } from '../../core/bedgeo.ts';
-
-export interface MapMarker {
-  x: number;
-  y: number;
-  label: string;
-  active?: boolean;
-}
+import { bedCorners, type BedShape } from '../../core/site/bedgeo.ts';
 
 type Mode = { kind: 'idle' } | { kind: 'pair-photo' } | { kind: 'pair-map'; px: Vec2 } | { kind: 'base' } | { kind: 'top' } | { kind: 'crown' };
 

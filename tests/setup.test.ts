@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { Garden, Obstacle } from '../src/core/types.ts';
-import { sampleGarden, newBed } from '../src/core/defaults.ts';
-import { clearSample, firstOpenStep, hasSampleData, setupSteps } from '../src/core/setup.ts';
-import { chooseZoom, contourSegments, tileFtPerPx, tilesForView } from '../src/core/tiles.ts';
-import { latLonToMap } from '../src/core/geo.ts';
+import type { Garden, Obstacle } from '../src/core/model/types.ts';
+import { sampleGarden } from '../src/core/gardenfile/sample.ts';
+import { newBed } from '../src/core/gardenfile/defaults.ts';
+import { clearSample, firstOpenStep, hasSampleData, setupSteps } from '../src/core/gardenfile/setup.ts';
+import { chooseZoom, contourSegments, tilesForView } from '../src/core/site/tiles.ts';
+import { latLonToMap } from '../src/core/site/geo.ts';
 
 const step = (g: Garden, id: string) => setupSteps(g).find((s) => s.id === id)!;
 const tree = (extra: Partial<Obstacle> = {}): Obstacle =>
@@ -58,7 +59,7 @@ describe('aerial tiles', () => {
     // Each tile is ~tileFtPerPx·256 ft wide on the map.
     const t = tiles[0];
     const widthFt = Math.hypot(t.m[0], t.m[1]) * 256;
-    expect(widthFt).toBeCloseTo(tileFtPerPx(site.lat, z) * 256, 0);
+    expect(widthFt).toBeCloseTo(((40_075_017 * Math.cos((site.lat * Math.PI) / 180)) / 2 ** z) * 3.28084, 0);
     // North-up map: tile x axis points right, y axis down.
     expect(t.m[1]).toBeCloseTo(0, 6);
     expect(t.m[3]).toBeGreaterThan(0);

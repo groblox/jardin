@@ -5,7 +5,7 @@ import { createServer, type Server } from 'node:http';
 import { mkdtempSync, writeFileSync, existsSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { acquireLock, releaseLock, LockHeldError } from '../server/lock.ts';
+import { acquireLock, releaseLock, LockHeldError } from '../server/storage/lock.ts';
 
 const dirs: string[] = [];
 const servers: Server[] = [];

@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { useGarden } from './store.tsx';
+import { useGarden } from './state/garden.tsx';
 import { api } from './api.ts';
-import { estimateFrostDates } from '../core/weather.ts';
-import { withFrostDates } from '../core/defaults.ts';
+import { estimateFrostDates } from '../core/weather/weather.ts';
+import { withFrostDates } from '../core/gardenfile/location.ts';
 
 /** Estimate average frost dates from 10 years of local weather and save them for (lat, lon). */
 export function useFrostEstimate() {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { sampleGarden } from '../src/core/defaults.ts';
-import { drySensors, groupSensorEntities, probeDryBelow, sensorEntityIds, setDryBelow, setProbeDryBelow, type EntityLite } from '../src/core/sensors.ts';
+import { sampleGarden } from '../src/core/gardenfile/sample.ts';
+import { drySensors, groupSensorEntities, probeDryBelow, sensorEntityIds, setDryBelow, setProbeDryBelow, type EntityLite } from '../src/core/water/sensors.ts';
 
 const e = (id: string, name: string, state: string, unit: string, deviceClass?: string): EntityLite => ({ id, name, state, unit, deviceClass });
 
@@ -8,8 +8,8 @@ const ENTITIES: EntityLite[] = [
   e('sensor.soil_meter_1_soil_moisture', 'Soil meter 1 Soil moisture', '23.3', '%', 'moisture'),
   e('sensor.soil_meter_1_temperature', 'Soil meter 1 Temperature', '73.2', '°F', 'temperature'),
   e('sensor.soil_meter_1_battery', 'Soil meter 1 Battery', '100', '%', 'battery'),
-  e('sensor.grnhs_2_temperature', 'GrnHs 2 Temperature', '72.9', '°F', 'temperature'),
-  e('sensor.grnhs_2_humidity', 'GrnHs 2 Humidity', '53', '%', 'humidity'),
+  e('sensor.greenhouse_2_temperature', 'Greenhouse 2 Temperature', '72.9', '°F', 'temperature'),
+  e('sensor.greenhouse_2_humidity', 'Greenhouse 2 Humidity', '53', '%', 'humidity'),
   e('sensor.lumi_thpressure_temperature', 'LUMI THpressure Temperature', '73.1', '°F', 'temperature'),
   e('sensor.lumi_thpressure_temperature_2', 'LUMI THpressure Temperature', '73.2', '°F', 'temperature'),
   e('sensor.lumi_thpressure_humidity_2', 'LUMI THpressure Humidity', '50', '%', 'humidity'),
@@ -23,7 +23,7 @@ describe('linked sensors', () => {
   it('groups temperature, humidity and soil moisture by device', () => {
     const g = groupSensorEntities(ENTITIES);
     const by = Object.fromEntries(g.map((s) => [s.name, s]));
-    expect(Object.keys(by).sort()).toEqual(['GrnHs 2', 'LUMI THpressure', 'LUMI THpressure (2)', 'Qingping', 'Soil meter 1']);
+    expect(Object.keys(by).sort()).toEqual(['Greenhouse 2', 'LUMI THpressure', 'LUMI THpressure (2)', 'Qingping', 'Soil meter 1']);
     expect(by['Soil meter 1']).toMatchObject({ moisture: 'sensor.soil_meter_1_soil_moisture', temperature: 'sensor.soil_meter_1_temperature' });
     expect(by['Soil meter 1'].humidity).toBeUndefined();
     expect(by['LUMI THpressure (2)']).toMatchObject({ temperature: 'sensor.lumi_thpressure_temperature_2', humidity: 'sensor.lumi_thpressure_humidity_2' });

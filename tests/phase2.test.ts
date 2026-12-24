@@ -1,15 +1,16 @@
 // Phase 2 ("Today, all year round"): done/snooze/skip marks, season strip, next jobs in the plan,
 // sensor freshness, journal defaults, deep links.
 import { describe, it, expect } from 'vitest';
-import { addMarks, applyMarks, isDatedId, isHidden, makeMark, markMessage, pruneMarks, removeMarks } from '../src/core/agendamarks.ts';
-import { countWord, inWords, nextFrosts, nextInPlan, planCoverage } from '../src/core/seasonstrip.ts';
-import { agoWords, freshValues, sensorProblem, STALE_AFTER_HOURS } from '../src/core/sensors.ts';
-import { defaultJournalKind, somethingToHarvest } from '../src/core/journal.ts';
-import { agendaTarget, appLink, buildHash, notificationTarget, parseHash } from '../src/core/links.ts';
-import { agendaDigest, agendaRiskItems, type AgendaItem } from '../src/core/today.ts';
-import { plantNow } from '../src/core/schedule.ts';
-import { newBed, sampleGarden } from '../src/core/defaults.ts';
-import type { BedPlanting, Garden } from '../src/core/types.ts';
+import { addMarks, applyMarks, isDatedId, isHidden, makeMark, markMessage, pruneMarks } from '../src/core/today/agendamarks.ts';
+import { inWords, nextFrosts, nextInPlan, planCoverage } from '../src/core/today/seasonstrip.ts';
+import { agoWords, freshValues, sensorProblem, STALE_AFTER_HOURS } from '../src/core/water/sensors.ts';
+import { defaultJournalKind, somethingToHarvest } from '../src/core/planning/journal.ts';
+import { agendaTarget, appLink, buildHash, notificationTarget, parseHash } from '../src/core/model/links.ts';
+import { agendaDigest, agendaRiskItems, type AgendaItem } from '../src/core/today/today.ts';
+import { plantNow } from '../src/core/planning/schedule.ts';
+import { newBed } from '../src/core/gardenfile/defaults.ts';
+import { sampleGarden } from '../src/core/gardenfile/sample.ts';
+import type { BedPlanting, Garden } from '../src/core/model/types.ts';
 
 const TODAY = '2026-11-09';
 const base = sampleGarden(new Date(2026, 10, 9));
@@ -78,7 +79,6 @@ describe('done / snooze / not this year', () => {
     expect(pruneMarks({ a: makeMark('done', '2026-01-01') }, TODAY)).toBeUndefined();
     const after = addMarks(kept, ['water-b2'], makeMark('done', TODAY), TODAY);
     expect(Object.keys(after)).toContain('water-b2');
-    expect(removeMarks(after, ['water-b2', 'risk-x', dated, 'soiltest'])).toBeUndefined();
   });
 
   it('says what happened', () => {
@@ -118,10 +118,6 @@ describe('season strip', () => {
     expect(planCoverage(both, TODAY)).toEqual({ year: 2026, plantings: 1, bedsPlanned: 1, beds: 2, firstUnplannedBedId: 'b1' });
     expect(planCoverage(both, '2026-12-01')).toEqual({ year: 2027, plantings: 1, bedsPlanned: 1, beds: 2, firstUnplannedBedId: 'b3' });
     expect(planCoverage(garden([]), TODAY)).toBeNull();
-  });
-
-  it('writes small counts as words', () => {
-    expect([0, 1, 5, 10, 11, 24].map(countWord)).toEqual(['no', 'one', 'five', 'ten', '11', '24']);
   });
 
   it('puts a countdown in words', () => {
@@ -246,13 +242,13 @@ describe('deep links', () => {
 
   it('builds a full link from the address typed in Settings', () => {
     const t = { tab: 'water', bed: 'b1' } as const;
-    expect(appLink('http://garden.local:8787', t)).toBe('http://garden.local:8787/#/water?bed=b1');
-    expect(appLink('http://garden.local:8787/', t)).toBe('http://garden.local:8787/#/water?bed=b1');
+    expect(appLink('http://garden.example:8787', t)).toBe('http://garden.example:8787/#/water?bed=b1');
+    expect(appLink('http://garden.example:8787/', t)).toBe('http://garden.example:8787/#/water?bed=b1');
     expect(appLink(' https://ha.example.com/api/hassio_ingress/abc/ ', t)).toBe('https://ha.example.com/api/hassio_ingress/abc/#/water?bed=b1');
     expect(appLink('http://x:1/#/old', { tab: 'today' })).toBe('http://x:1/#/today');
     expect(appLink('', t)).toBeUndefined();
     expect(appLink(undefined, t)).toBeUndefined();
-    expect(appLink('garden.local', t)).toBeUndefined();
+    expect(appLink('garden.example', t)).toBeUndefined();
     expect(appLink('javascript:alert(1)', t)).toBeUndefined();
   });
 

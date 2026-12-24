@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { gridFromPoints } from '../server/lidar.ts';
-import { CROWN_K_LEAF_ON, decodeLidar, encodeLidar, heightfieldTransmission, toHeightfield, type Heightfield } from '../src/core/lidar.ts';
-import { compileObstacles, setHeightfield, transmission } from '../src/core/shade.ts';
-import { sampleGarden } from '../src/core/defaults.ts';
-import { toMercator } from '../src/core/geo.ts';
+import { gridFromPoints } from '../server/integrations/lidar/grid.ts';
+import { CROWN_K_LEAF_ON, decodeLidar, encodeLidar, heightfieldTransmission, toHeightfield, type Heightfield } from '../src/core/site/lidar.ts';
+import { compileObstacles, transmission } from '../src/core/sun/transmission.ts';
+import { sampleGarden } from '../src/core/gardenfile/sample.ts';
+import { toMercator } from '../src/core/site/geo.ts';
 
-const LAT = 33.4, LON = -86.8;
+const LAT = 35.8, LON = -78.6;
 const M_PER_DEG_LAT = 111320;
 /** A point `e` m east and `n` m north of (LAT, LON), in Web Mercator. */
 const pt = (e: number, n: number, z: number, cls: number, nret = 1) => {
@@ -83,8 +83,7 @@ describe('LiDAR shading', () => {
 
   it('replaces traced trees and building shade when the scan is on', () => {
     const g = sampleGarden();
-    const site = { ...g.site, shadeSource: 'lidar' as const, lidar: { source: 'TEST', acquired: null, lat: LAT, lon: LON, radiusM: 20, density: 10, fetchedAt: '' } };
-    setHeightfield(hf);
+    const site = { ...g.site, shadeSource: 'lidar' as const, scan: hf, lidar: { source: 'TEST', acquired: null, lat: LAT, lon: LON, radiusM: 20, density: 10, fetchedAt: '' } };
     const obs = compileObstacles(site, new Date(2026, 6, 1));
     expect(obs.hf).toBe(hf);
     expect(obs.some((c) => c.o.kind === 'tree')).toBe(false);
@@ -94,7 +93,6 @@ describe('LiDAR shading', () => {
     expect(traced.some((c) => c.o.kind === 'tree')).toBe(true);
     // transmission() folds the height field in.
     expect(transmission(0, 0, 1, { ...sun(1, 30), t: 0, az: 90, sinEl: 0.5, dtH: 0, dni: 0, dhi: 0 }, obs)).toBe(0);
-    setHeightfield(null);
   });
 
   it('projects a scan onto a rotated map', () => {

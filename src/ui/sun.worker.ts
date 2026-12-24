@@ -1,15 +1,13 @@
 /// <reference lib="webworker" />
-import { computeSunMap, setHeightfield } from '../core/shade.ts';
-import type { Site } from '../core/types.ts';
-import type { Heightfield } from '../core/lidar.ts';
+import { computeSunMap } from '../core/sun/sunmap.ts';
+import type { ShadeSite } from '../core/sun/transmission.ts';
 
-self.onmessage = (e: MessageEvent<{ id: number; site: Site; dates: string[]; cellFt?: number; hf?: Heightfield | null }>) => {
-  const { id, site, dates, cellFt, hf } = e.data;
-  setHeightfield(hf ?? null);
-  const map = computeSunMap(site, dates.map((d) => new Date(d)), {
-    cellFt,
+declare const self: DedicatedWorkerGlobalScope;
+
+self.onmessage = ({ data: { site, dates } }: MessageEvent<{ site: ShadeSite; dates: Date[] }>) => {
+  const map = computeSunMap(site, dates, {
     stepMin: dates.length > 4 ? 15 : 10,
-    onProgress: (f) => (self as unknown as Worker).postMessage({ id, progress: f }),
+    onProgress: (progress) => self.postMessage({ progress }),
   });
-  (self as unknown as Worker).postMessage({ id, map }, [map.sunHours.buffer, map.dli.buffer, map.blocked.buffer] as any);
+  self.postMessage({ map }, [map.sunHours.buffer, map.dli.buffer, map.blocked.buffer]);
 };

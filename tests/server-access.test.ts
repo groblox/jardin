@@ -77,8 +77,8 @@ describe('no token (the default): this computer only', () => {
     expect((await call(port, 'GET', '/api/garden', { Host: `[::1]:${port}` })).status).toBe(200);
   });
 
-  it('accepts a request under any Host name (e.g. the Tailscale address) — the DNS-rebinding check was removed on purpose', async () => {
-    const r = await call(port, 'GET', '/api/garden', { Host: `100.64.0.1:${port}` });
+  it('accepts a request under any Host name (e.g. a name on a private network)', async () => {
+    const r = await call(port, 'GET', '/api/garden', { Host: `jardin.example:${port}` });
     expect(r.status).not.toBe(403);
     expect(r.status).not.toBe(401);
     const h = await call(port, 'GET', '/api/health', { Host: 'evil.example.com' });

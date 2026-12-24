@@ -1,17 +1,20 @@
 // Features ported from the cloud branch's "round 3" (2026-11-07): bed resizing that keeps plantings,
 // succession sowing, the seed box / shopping list, the two-week look-ahead, and a NaN-safe water model.
 import { describe, it, expect } from 'vitest';
-import { simulateWater } from '../src/core/water.ts';
-import { bedWarnings, plantingsOutside } from '../src/core/bed.ts';
-import { nextSuccession, plantingStart } from '../src/core/succession.ts';
-import { seedNeeds, isSeedOld, expectedGermination, shoppingListText } from '../src/core/seeds.ts';
-import { sowIndoorsDate } from '../src/core/seedstart.ts';
-import { upcomingTasks } from '../src/core/today.ts';
-import { gardenTasks } from '../src/core/tasks.ts';
-import { migrateGarden, newBed, sampleGarden } from '../src/core/defaults.ts';
-import { PLANT_BY_ID } from '../src/core/plants.ts';
-import type { BedPlanting, DailyWeather, Garden } from '../src/core/types.ts';
-import { addDays, isoDate } from '../src/core/util.ts';
+import { simulateWater } from '../src/core/water/balance.ts';
+import { bedWarnings, plantingsOutside } from '../src/core/planning/bed.ts';
+import { nextSuccession } from '../src/core/planning/succession.ts';
+import { plantingStart } from '../src/core/planning/occupancy.ts';
+import { seedNeeds, isSeedOld, expectedGermination, shoppingListText } from '../src/core/planning/seeds.ts';
+import { sowIndoorsDate } from '../src/core/planning/seedstart.ts';
+import { upcomingTasks } from '../src/core/today/today.ts';
+import { gardenTasks } from '../src/core/planning/tasks.ts';
+import { migrateGarden } from '../src/core/gardenfile/migrate.ts';
+import { newBed } from '../src/core/gardenfile/defaults.ts';
+import { sampleGarden } from '../src/core/gardenfile/sample.ts';
+import { PLANT_BY_ID } from '../src/core/crops/plants.ts';
+import type { BedPlanting, DailyWeather, Garden } from '../src/core/model/types.ts';
+import { addDays, isoDate } from '../src/core/shared/util.ts';
 
 const site = sampleGarden(new Date(2026, 0, 15)).site;
 

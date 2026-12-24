@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { useGarden } from '../store.tsx';
+import { useGarden } from '../state/garden.tsx';
 import { api } from '../api.ts';
-import { simulateSeason, type SeasonSim } from '../../core/simulate.ts';
-import { PLANT_BY_ID } from '../../core/plants.ts';
-import { addDays, fmtDate, isoDate } from '../../core/util.ts';
+import { simulateSeason, type SeasonSim } from '../../core/planning/simulate.ts';
+import { PLANT_BY_ID } from '../../core/crops/plants.ts';
+import { addDays, fmtDate, isoDate } from '../../core/shared/util.ts';
 import { Chart } from '../components/Chart.tsx';
 import { Status } from '../components/Field.tsx';
 import { PlanSection } from '../components/Page.tsx';

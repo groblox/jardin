@@ -5,9 +5,10 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { buildAdviceRequest } from '../src/core/advice.ts';
-import { newBed, sampleGarden } from '../src/core/defaults.ts';
-import { missingServerFeatures } from '../src/core/serverFeatures.ts';
+import { buildAdviceRequest } from '../src/core/planning/advice.ts';
+import { newBed } from '../src/core/gardenfile/defaults.ts';
+import { sampleGarden } from '../src/core/gardenfile/sample.ts';
+import { missingServerFeatures } from '../src/core/shared/serverFeatures.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'jardin-claude-test-'));
 const port = 20000 + Math.floor(Math.random() * 2000);

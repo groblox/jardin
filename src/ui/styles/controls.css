@@ -1,0 +1,26 @@
+/* Number boxes, status marks and icons. */
+.num-input { display: inline-flex; align-items: center; gap: 4px; }
+.num-input input { width: 84px; }
+.field .num-input input { width: 100%; }
+.field .num-input { width: 100%; }
+.status-icon {
+  display: inline-grid; place-items: center; flex: none;
+  width: 16px; height: 16px; border-radius: 50%;
+  font-size: 10px; font-weight: 800; color: #fff; transform: translateY(2px);
+}
+.status-good .status-icon { background: var(--good); }
+.status-warning .status-icon { background: var(--warning); color: #0b0b0b; }
+.status-serious .status-icon { background: var(--serious); }
+.status-critical .status-icon { background: var(--critical); }
+.status-info .status-icon { background: var(--series-1); }
+.survey-list .num-input input { width: 64px; }
+.height-list .num-input input { width: 64px; }
+.ln-dry .num-input input { width: 64px; }
+.underlay-turn .num-input { width: 86px; flex: none; }
+.status-good.status-quiet {
+  color: var(--good-ink);
+  font-weight: 500;
+}
+.status-info.status-quiet {
+  color: var(--text-muted);
+}
