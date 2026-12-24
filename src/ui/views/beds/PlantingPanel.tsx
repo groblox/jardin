@@ -1,5 +1,5 @@
 // One planting’s dates, harvest and details.
-import { type HarvestUnit, HARVEST_UNITS } from '../../../core/planning/journal.ts';
+import { type HarvestUnit, HARVEST_UNITS, usualUnit } from '../../../core/planning/journal.ts';
 import { PlantingNote } from './PlantingNote.tsx';
 import { withNote, withBed } from './beds.ts';
 import { SeedPlan } from './SeedPlan.tsx';
@@ -28,7 +28,7 @@ export function PlantingPanel({ ed, pl, onMove, followSection }: { ed: BedEditor
   const st = stageAt(plant, pl.plantedOn, pl.method, todayDate);
   const how = howOf(pl, plant);
   const [qty, setQty] = useState(1);
-  const [unit, setUnit] = useState<HarvestUnit>('lb');
+  const [unit, setUnit] = useState<HarvestUnit>(() => usualUnit(garden, pl.plantId));
   const [noteOpen, setNoteOpen] = useState(false);
   const group = sowingOf(bed, site, pl);
   const [all, setAll] = useState(false);

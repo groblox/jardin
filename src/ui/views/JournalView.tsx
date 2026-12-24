@@ -1,4 +1,4 @@
-import { HARVEST_UNITS, JOURNAL_KINDS, seasonYields, harvestLb, defaultJournalKind } from '../../core/planning/journal.ts';
+import { HARVEST_UNITS, JOURNAL_KINDS, seasonYields, harvestLb, defaultJournalKind, pickedText, usualUnit } from '../../core/planning/journal.ts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { JournalEntry } from '../../core/model/types.ts';
 import { useGarden } from '../state/garden.tsx';
@@ -21,6 +21,7 @@ const entryValid = (d: Draft) => !!d.date && (d.kind === 'harvest' ? !!d.plantId
 /** The fields of a journal entry: the same form adds a new entry and edits an existing one in place. */
 function EntryFields<T extends Draft>({ value, onChange, crops, onKind }: { value: T; onChange: (v: T) => void; crops: string[]; onKind?: (k: JournalEntry['kind']) => void }) {
   const { garden } = useGarden();
+  const unit = value.unit ?? usualUnit(garden, value.plantId);
   const ids = crops.length ? (value.plantId && !crops.includes(value.plantId) ? [...crops, value.plantId] : crops) : PLANTS.map((p) => p.id);
   return (
     <>
@@ -30,7 +31,7 @@ function EntryFields<T extends Draft>({ value, onChange, crops, onKind }: { valu
           <select value={value.kind} onChange={(e) => {
             const kind = e.target.value as JournalEntry['kind'];
             onKind?.(kind);
-            onChange({ ...value, kind, ...(kind === 'harvest' ? { qty: value.qty ?? 1, unit: value.unit ?? 'lb' } : {}) });
+            onChange({ ...value, kind, ...(kind === 'harvest' ? { qty: value.qty ?? 1 } : {}) });
           }}>
             {JOURNAL_KINDS.map((k) => <option key={k.id} value={k.id}>{k.icon} {k.label}</option>)}
           </select>
@@ -52,7 +53,7 @@ function EntryFields<T extends Draft>({ value, onChange, crops, onKind }: { valu
         <Field label="Amount">
           <span className="row gap">
             <NumberInput value={value.qty ?? 0} min={0} step={0.25} onChange={(v) => onChange({ ...value, qty: v })} />
-            <select value={value.unit ?? 'lb'} onChange={(e) => onChange({ ...value, unit: e.target.value as JournalEntry['unit'] })} aria-label="Unit">
+            <select value={unit} onChange={(e) => onChange({ ...value, unit: e.target.value as JournalEntry['unit'] })} aria-label="Unit">
               {HARVEST_UNITS.map((u) => <option key={u}>{u}</option>)}
             </select>
           </span>
@@ -80,14 +81,14 @@ export function JournalView() {
   const [filterKind, setFilterKind] = useState<string>('');
   const [filterBed, setFilterBed] = useState<string>('');
   const [search, setSearch] = useState('');
-  const [draft, setDraft] = useState<Draft>(() => ({ date: isoDate(today), kind: defaultJournalKind(garden, isoDate(today), loadLastKind()), qty: 1, unit: 'lb' }));
+  const [draft, setDraft] = useState<Draft>(() => ({ date: isoDate(today), kind: defaultJournalKind(garden, isoDate(today), loadLastKind()), qty: 1 }));
   const [editing, setEditing] = useState<JournalEntry | null>(null);
 
-  const yields = useMemo(() => seasonYields(garden, season).filter((y) => y.expectedLb > 0 || y.harvestedLb > 0), [garden, season]);
+  const yields = useMemo(() => seasonYields(garden, season).filter((y) => y.expectedLb > 0 || pickedText(y)), [garden, season]);
   const [allYields, setAllYields] = useState(false);
   const YIELD_ROWS = 8;
   const shownYields = useMemo(() => {
-    const ordered = [...yields].sort((a, b) => Number(b.harvestedLb > 0 || !!b.harvestedCount) - Number(a.harvestedLb > 0 || !!a.harvestedCount));
+    const ordered = [...yields].sort((a, b) => Number(!!pickedText(b)) - Number(!!pickedText(a)));
     return allYields ? ordered : ordered.slice(0, YIELD_ROWS);
   }, [yields, allYields]);
 
@@ -106,18 +107,18 @@ export function JournalView() {
   const crops = [...new Set(garden.beds.flatMap((b) => b.plantings.map((p) => p.plantId)))];
 
   const save = () => {
-    const e: JournalEntry = { id: uid('j'), ...draft, text: draft.text?.trim() || undefined };
+    const e: JournalEntry = { id: uid('j'), ...draft, unit: draft.unit ?? usualUnit(garden, draft.plantId), text: draft.text?.trim() || undefined };
     if (e.kind !== 'harvest') {
       delete e.qty;
       delete e.unit;
     }
     update((g) => ({ ...g, journal: [...g.journal, e] }));
-    setDraft({ ...draft, text: '' });
+    setDraft({ ...draft, unit: undefined, text: '' });
     setNewOpen(false);
   };
   const saveEdit = () => {
     if (!editing) return;
-    const e: JournalEntry = { ...editing, text: editing.text?.trim() || undefined };
+    const e: JournalEntry = { ...editing, unit: editing.unit ?? usualUnit(garden, editing.plantId), text: editing.text?.trim() || undefined };
     if (e.kind !== 'harvest') {
       delete e.qty;
       delete e.unit;
@@ -268,7 +269,7 @@ export function JournalView() {
                   const max = Math.max(y.expectedLb, y.harvestedLb, 0.01);
                   return (
                     <li key={y.plantId}>
-                      <div className="row between small"><span><PlantIcon id={p?.id} /> {p?.name ?? y.plantId}</span><span className="tabular">{y.harvestedLb.toFixed(1)}{y.harvestedCount ? ` lb + ${y.harvestedCount} ct` : ''} / {y.expectedLb.toFixed(1)} lb</span></div>
+                      <div className="row between small"><span><PlantIcon id={p?.id} /> {p?.name ?? y.plantId}</span><span className="tabular">{pickedText(y) || '0'} / {y.expectedLb.toFixed(1)} lb</span></div>
                       <div className="yield-track"><div className="yield-fill" style={{ width: `${Math.min(100, (y.harvestedLb / max) * 100)}%` }} /></div>
                     </li>
                   );

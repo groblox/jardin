@@ -33,7 +33,8 @@ describe('a crop this version does not know', () => {
 
   it('is left out of squares, checks, totals and tasks, and kept in the garden', () => {
     expect(squareHistory(bed, garden.site, 0, 0)).toEqual([]);
-    expect(bedWarnings(bed, garden.site)).toEqual([]);
+    // The bed check only names it.
+    expect(bedWarnings(bed, garden.site)).toEqual([expect.objectContaining({ level: 'info', message: expect.stringContaining('dragonfruit') })]);
     expect(plantingsOutside({ ...bed, plantings: [{ ...odd, col: 9 }] })).toEqual([]);
     expect(bedSummary(bed, garden.site, 2027, TODAY).counts.size).toBe(0);
     expect(() => gardenTasks({ ...garden, beds: [bed] }, 2027)).not.toThrow();

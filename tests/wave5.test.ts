@@ -14,7 +14,7 @@ import { addDays, fToC, isoDate } from '../src/core/shared/util.ts';
 import type { Bed, BedPlanting, DailyWeather, Garden } from '../src/core/model/types.ts';
 
 const base = sampleGarden(new Date(2026, 10, 9));
-const site = { ...base.site, lastFrost: '03-16', firstFrost: '11-23', northDeg: 0, lat: 33.4 };
+const site = { ...base.site, lastFrost: '03-16', firstFrost: '11-23', northDeg: 0, lat: 35.8 };
 const opts: FillOptions = { site, season: 2027, notBefore: new Date(2026, 10, 9) };
 const mk = (b: Partial<Bed> = {}): FillBed => ({ bed: newBed({ widthFt: 4, lengthFt: 4, ...b }), sunAt: () => 8 });
 const pl = (id: string, plantId: string, col: number, row: number, over: Partial<BedPlanting> = {}): BedPlanting => ({

@@ -5,7 +5,7 @@ import { compileObstacles, transmission } from '../src/core/sun/transmission.ts'
 import { sampleGarden } from '../src/core/gardenfile/sample.ts';
 import { toMercator } from '../src/core/site/geo.ts';
 
-const LAT = 33.4, LON = -86.8;
+const LAT = 35.8, LON = -78.6;
 const M_PER_DEG_LAT = 111320;
 /** A point `e` m east and `n` m north of (LAT, LON), in Web Mercator. */
 const pt = (e: number, n: number, z: number, cls: number, nret = 1) => {

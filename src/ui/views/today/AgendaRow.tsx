@@ -1,6 +1,6 @@
 // One thing to do, with its button, and the menu to put it off.
 import { useState, type ReactNode } from 'react';
-import { HARVEST_UNITS, type HarvestUnit } from '../../../core/planning/journal.ts';
+import { HARVEST_UNITS, usualUnit, type HarvestUnit } from '../../../core/planning/journal.ts';
 import type { AgendaMark } from '../../../core/model/types.ts';
 import { useGarden } from '../../state/garden.tsx';
 import { type AgendaItem } from '../../../core/today/today.ts';
@@ -94,9 +94,10 @@ export function HarvestGroup({ bedId, items, onHarvest, onOpenBed, onMark }: {
 }
 
 /** How much was picked. */
-function HarvestForm({ onSave, children }: { onSave: (qty: number, unit: HarvestUnit) => void; children?: ReactNode }) {
+function HarvestForm({ plantId, onSave, children }: { plantId?: string; onSave: (qty: number, unit: HarvestUnit) => void; children?: ReactNode }) {
   const [qty, setQty] = useState(1);
-  const [unit, setUnit] = useState<HarvestUnit>('lb');
+  const { garden } = useGarden();
+  const [unit, setUnit] = useState<HarvestUnit>(() => usualUnit(garden, plantId));
   return (
     <>
       <NumberInput value={qty} min={0} step={0.25} label="Harvest amount" onChange={setQty} />
@@ -121,7 +122,7 @@ function HarvestLine({ it, onHarvest }: { it: AgendaItem; onHarvest: OnHarvest }
       <span className="grow"><b>{name}</b> <span className="muted small">{when}</span></span>
       {step === 'logged' && <Status tone="good">Logged</Status>}
       {step === 'closed' && <button className="small" onClick={() => setStep('open')}>Log…</button>}
-      {step === 'open' && <span className="row gap"><HarvestForm onSave={(qty, unit) => { onHarvest(a.plantingId, a.bedId, qty, unit); setStep('logged'); }} /></span>}
+      {step === 'open' && <span className="row gap"><HarvestForm plantId={it.plantId} onSave={(qty, unit) => { onHarvest(a.plantingId, a.bedId, qty, unit); setStep('logged'); }} /></span>}
     </li>
   );
 }
@@ -167,7 +168,7 @@ export function AgendaRow({ it, busy, server, onMark, onWater, onPlanted, onSown
         </div>
         {a?.kind === 'harvest' && open && !logged && (
           <div className="row gap wrap agenda-inline-form">
-            <HarvestForm onSave={(qty, unit) => { onHarvest(a.plantingId, a.bedId, qty, unit); setLogged(true); }}>
+            <HarvestForm plantId={it.plantId} onSave={(qty, unit) => { onHarvest(a.plantingId, a.bedId, qty, unit); setLogged(true); }}>
               <button className="small link" onClick={() => setOpen(false)}>Cancel</button>
             </HarvestForm>
           </div>

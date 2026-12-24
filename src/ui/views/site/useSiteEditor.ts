@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Bed, Obstacle, SetupStepId } from '../../../core/model/types.ts';
 import { newBed } from '../../../core/gardenfile/defaults.ts';
-import { firstOpenStep, isSampleBed, setupSteps, confirmStep } from '../../../core/gardenfile/setup.ts';
+import { firstOpenStep, isSampleBed, setupSteps, confirmStep, STEP_IDS } from '../../../core/gardenfile/setup.ts';
 import { isoDate } from '../../../core/shared/util.ts';
 import { addBed, addObstacle, changeBed, changeObstacle, moveThing, removeThing, turnBed, type ThingRef } from '../../../core/site/edit.ts';
 import type { DraftItem } from '../../../core/site/survey.ts';

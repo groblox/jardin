@@ -18,7 +18,9 @@ export function harvestLb(e: JournalEntry): number | null {
 export interface CropYield {
   plantId: string;
   harvestedLb: number;
+  /** Picked and counted instead of weighed. */
   harvestedCount: number;
+  harvestedBunches: number;
   entries: number;
   squares: number;
   expectedLb: number;
@@ -31,7 +33,7 @@ export interface CropYield {
 export function seasonYields(garden: Garden, season: number): CropYield[] {
   const by = new Map<string, CropYield>();
   const get = (id: string) => {
-    if (!by.has(id)) by.set(id, { plantId: id, harvestedLb: 0, harvestedCount: 0, entries: 0, squares: 0, expectedLb: 0 });
+    if (!by.has(id)) by.set(id, { plantId: id, harvestedLb: 0, harvestedCount: 0, harvestedBunches: 0, entries: 0, squares: 0, expectedLb: 0 });
     return by.get(id)!;
   };
   for (const bed of garden.beds)
@@ -50,9 +52,26 @@ export function seasonYields(garden: Garden, season: number): CropYield[] {
     y.entries++;
     const lb = harvestLb(e);
     if (lb != null) y.harvestedLb += lb;
-    else if (e.qty) y.harvestedCount += e.qty;
+    else if (e.unit === 'bunch') y.harvestedBunches += e.qty ?? 0;
+    else y.harvestedCount += e.qty ?? 0;
   }
   return [...by.values()].sort((a, b) => b.harvestedLb - a.harvestedLb || b.expectedLb - a.expectedLb);
+}
+
+/** What was picked, in words: "2.5 lb + 12 ct + 2 bunches". Empty when nothing was. */
+export function pickedText(y: Pick<CropYield, 'harvestedLb' | 'harvestedCount' | 'harvestedBunches'>): string {
+  const parts = [
+    y.harvestedLb ? `${y.harvestedLb.toFixed(1)} lb` : '',
+    y.harvestedCount ? `${y.harvestedCount} ct` : '',
+    y.harvestedBunches ? `${y.harvestedBunches} bunch${y.harvestedBunches === 1 ? '' : 'es'}` : '',
+  ];
+  return parts.filter(Boolean).join(' + ');
+}
+
+/** The unit this crop was last measured in, so a new entry starts with it. */
+export function usualUnit(garden: Garden, plantId: string | undefined): HarvestUnit {
+  const last = garden.journal.filter((e) => e.kind === 'harvest' && e.unit && plantId && e.plantId === plantId).sort((a, b) => b.date.localeCompare(a.date))[0];
+  return last?.unit ?? 'lb';
 }
 
 /** Most recent treatment date for a crop (resets disease-pressure accumulators). */

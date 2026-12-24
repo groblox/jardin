@@ -9,7 +9,7 @@ import { DEG } from '../shared/util.ts';
 
 /** What the server sends: grids are row-major, row 0 = north edge, col 0 = west edge. */
 export interface LidarPayload {
-  /** Dataset name in the USGS 3DEP catalogue, e.g. "AL_11County_2_B23". */
+  /** Dataset name in the USGS 3DEP catalogue, e.g. "NC_Phase3_2015". */
   source: string;
   /** Flight date (YYYY-MM-DD) when the point timestamps allow it. */
   acquired: string | null;

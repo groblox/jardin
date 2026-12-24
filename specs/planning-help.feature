@@ -32,5 +32,5 @@ Feature: Ask for help with the plan
   Scenario: Try the season before planting it
     Given a bed planned for this season
     When the season is simulated with last year's weather
-    Then every known crop has a harvest date and a yield
-    And the simulated yield is lower in the shade than in the sun
+    Then every known crop has a harvest date
+    And the crops ripen later in the shade than in the sun

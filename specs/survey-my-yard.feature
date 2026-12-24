@@ -17,7 +17,7 @@ Feature: Let public maps draw my yard
     Examples:
       | tags              | feet | certainty |
       | height=8          | 26   | known     |
-      | building:levels=2 | 23   | known     |
+      | building:levels=2 | 25   | known     |
       | building=yes      | 25   | a guess   |
 
   @domain

@@ -11,7 +11,7 @@ import { sampleGarden } from '../src/core/gardenfile/sample.ts';
 import type { Bed, BedPlanting } from '../src/core/model/types.ts';
 
 // Last frost Mar 16, first frost Nov 23; planning 2027 from Nov 2026.
-const site = { ...sampleGarden(new Date(2026, 10, 9)).site, lastFrost: '03-16', firstFrost: '11-23', northDeg: 0, lat: 33.4 };
+const site = { ...sampleGarden(new Date(2026, 10, 9)).site, lastFrost: '03-16', firstFrost: '11-23', northDeg: 0, lat: 35.8 };
 const pl = (id: string, plantId: string, col: number, row: number, over: Partial<BedPlanting> = {}): BedPlanting => ({ id, plantId, col, row, season: 2027, method: 'direct', plannedOn: '2027-04-01', ...over });
 const bedOf = (plantings: BedPlanting[], over: Partial<Bed> = {}): Bed => newBed({ widthFt: 4, lengthFt: 8, plantings, ...over });
 const ids = () => {

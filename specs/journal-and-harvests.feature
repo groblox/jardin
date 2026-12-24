@@ -22,9 +22,9 @@ Feature: Keep a journal and count the harvest
 
   @domain
   Scenario: A new entry starts from what makes sense
-    Given I last weighed kale in pounds
+    Given I last weighed kale in ounces
     When I start a harvest entry for kale
-    Then the unit is "lb"
+    Then the unit is "oz"
 
   @domain
   Scenario: Compare the harvest with what was expected

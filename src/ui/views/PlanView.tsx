@@ -14,7 +14,7 @@ import { boughtAs } from '../../core/planning/seeds.ts';
 import { plantingInterval, seasonToShow } from '../../core/planning/occupancy.ts';
 import { plantingWindows } from '../../core/planning/slots.ts';
 import { simulateGrowth } from '../../core/crops/growth.ts';
-import { seasonYields } from '../../core/planning/journal.ts';
+import { pickedText, seasonYields } from '../../core/planning/journal.ts';
 import { PLANT_BY_ID } from '../../core/crops/plants.ts';
 import type { JournalEntry } from '../../core/model/types.ts';
 import { addDays, fmtDate, isoDate, parseIso, uid } from '../../core/shared/util.ts';
@@ -353,7 +353,7 @@ export function PlanView() {
                       <td><PlantIcon id={y.plantId} /> {PLANT_BY_ID[y.plantId]?.name}</td>
                       <td className="tabular">{y.squares || '—'}</td>
                       <td className="tabular">{y.expectedLb ? `${y.expectedLb.toFixed(1)} lb` : '—'}</td>
-                      <td className="tabular">{y.harvestedLb ? `${y.harvestedLb.toFixed(1)} lb` : ''}{y.harvestedCount ? ` ${y.harvestedCount} ct` : ''}{!y.harvestedLb && !y.harvestedCount ? '—' : ''}</td>
+                      <td className="tabular">{pickedText(y) || '—'}</td>
                     </tr>
                   ))}
                 </tbody>

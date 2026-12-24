@@ -31,7 +31,7 @@ describe('weather & water dates', () => {
     };
     const day = (date: string): DailyWeather => ({ date, tMaxC: 5, tMinC: -2, precipMm: 0, et0Mm: 1, forecast: false });
     const forecast = { lat: 33, lon: -86, timezone: 'America/Chicago', utcOffsetSeconds: -21600, today: '2027-01-15', daily: [day('2026-12-16'), day('2027-01-15')], fetchedAt: '' } as WeatherBundle;
-    await fetchSeasonWeather(33, -86, forecast, fetchFn);
+    await fetchSeasonWeather(35, -78, forecast, fetchFn);
     for (const u of urls) {
       const s = /start_date=([\d-]+)/.exec(u)![1];
       const e = /end_date=([\d-]+)/.exec(u)![1];

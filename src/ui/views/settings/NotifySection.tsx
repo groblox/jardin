@@ -73,9 +73,9 @@ function AppUrlField({ value, onChange }: { value?: string; onChange: (v: string
   const { garden } = useGarden();
   const sample = appLink(typed, { tab: 'water', bed: garden.beds[0]?.id });
   return (
-    <Field label="Address for links in notifications" hint="Where your phone reaches Jardin, e.g. http://garden.local:8787. A notification about one thing then opens that page (a watering alert opens Water). Leave empty for no links.">
+    <Field label="Address for links in notifications" hint="Where your phone reaches Jardin, e.g. http://garden.example:8787. A notification about one thing then opens that page (a watering alert opens Water). Leave empty for no links.">
       <span className="row gap wrap">
-        <input className="grow" value={value ?? ''} placeholder="http://garden.local:8787" inputMode="url" onChange={(e) => onChange(e.target.value || undefined)} />
+        <input className="grow" value={value ?? ''} placeholder="http://garden.example:8787" inputMode="url" onChange={(e) => onChange(e.target.value || undefined)} />
         {!local && typed !== here && <button className="small" onClick={() => onChange(here)}>Use this address</button>}
       </span>
       {typed && !sample && <Status tone="warning">Start with http:// or https://</Status>}

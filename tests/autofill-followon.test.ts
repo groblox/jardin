@@ -11,8 +11,8 @@ import { PLANTS, PLANT_BY_ID, getPlant } from '../src/core/crops/plants.ts';
 import { addDays, isoDate } from '../src/core/shared/util.ts';
 import type { Bed, BedPlanting } from '../src/core/model/types.ts';
 
-// Last frost Mar 16, first frost Nov 23 (Alabama-like); planning 2027 from Nov 2026.
-const site = { ...sampleGarden(new Date(2026, 10, 9)).site, lastFrost: '03-16', firstFrost: '11-23', northDeg: 0, lat: 33.4 };
+// Last frost Mar 16, first frost Nov 23; planning 2027 from Nov 2026.
+const site = { ...sampleGarden(new Date(2026, 10, 9)).site, lastFrost: '03-16', firstFrost: '11-23', northDeg: 0, lat: 35.8 };
 const opts: FillOptions = { site, season: 2027, notBefore: new Date(2026, 10, 9) };
 const sunny = () => 8;
 const mk = (b: Partial<Bed> = {}): FillBed => ({ bed: newBed({ widthFt: 4, lengthFt: 8, ...b }), sunAt: sunny });

@@ -6,7 +6,7 @@ import { newBed } from '../src/core/gardenfile/defaults.ts';
 import { sampleGarden } from '../src/core/gardenfile/sample.ts';
 import { PLANTS, getPlant } from '../src/core/crops/plants.ts';
 
-const site = { ...sampleGarden(new Date(2026, 10, 9)).site, name: 'The Hendersons’ Secret Garden', lat: 33.5207, lon: -86.8025, lastFrost: '03-16', firstFrost: '11-23', northDeg: 0 };
+const site = { ...sampleGarden(new Date(2026, 10, 9)).site, name: 'The Hendersons’ Secret Garden', lat: 35.7796, lon: -78.6382, lastFrost: '03-16', firstFrost: '11-23', northDeg: 0 };
 const opts: FillOptions = { site, season: 2027, notBefore: new Date(2026, 10, 9) };
 const bedOf = (name: string, w = 4, l = 8): FillBed => ({ bed: newBed({ name, widthFt: w, lengthFt: l }), sunAt: () => 7 });
 const today = new Date(2026, 10, 9);
@@ -19,7 +19,7 @@ describe('what goes to Claude', () => {
     const r = req();
     const wire = JSON.stringify(r);
     const prompt = buildPrompt(r);
-    for (const secret of ['Hendersons', 'Secret Garden', 'Mom', 'herb corner', '33.52', '86.80', '"lat"', '"lon"']) {
+    for (const secret of ['Hendersons', 'Secret Garden', 'Mom', 'herb corner', '35.77', '78.63', '"lat"', '"lon"']) {
       expect(wire).not.toContain(secret);
       expect(prompt.user).not.toContain(secret);
       expect(prompt.system).not.toContain(secret);

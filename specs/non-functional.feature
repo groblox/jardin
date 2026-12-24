@@ -165,7 +165,7 @@ Feature: Fast, safe, private and pleasant to use
 
     @domain
     Scenario: The same question always has the same answer
-      Given the sample yard on March 1, 2027
+      Given the sample yard on a fixed day
       When the jobs, the water and the shade are worked out twice
       Then both answers are the same
       And the garden itself was not changed

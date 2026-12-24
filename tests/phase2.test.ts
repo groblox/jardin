@@ -247,13 +247,13 @@ describe('deep links', () => {
 
   it('builds a full link from the address typed in Settings', () => {
     const t = { tab: 'water', bed: 'b1' } as const;
-    expect(appLink('http://garden.local:8787', t)).toBe('http://garden.local:8787/#/water?bed=b1');
-    expect(appLink('http://garden.local:8787/', t)).toBe('http://garden.local:8787/#/water?bed=b1');
+    expect(appLink('http://garden.example:8787', t)).toBe('http://garden.example:8787/#/water?bed=b1');
+    expect(appLink('http://garden.example:8787/', t)).toBe('http://garden.example:8787/#/water?bed=b1');
     expect(appLink(' https://ha.example.com/api/hassio_ingress/abc/ ', t)).toBe('https://ha.example.com/api/hassio_ingress/abc/#/water?bed=b1');
     expect(appLink('http://x:1/#/old', { tab: 'today' })).toBe('http://x:1/#/today');
     expect(appLink('', t)).toBeUndefined();
     expect(appLink(undefined, t)).toBeUndefined();
-    expect(appLink('garden.local', t)).toBeUndefined();
+    expect(appLink('garden.example', t)).toBeUndefined();
     expect(appLink('javascript:alert(1)', t)).toBeUndefined();
   });
 

@@ -1,5 +1,7 @@
 // Plain polygon geometry, shared by the lot, buildings and the map imports.
-import type { Pt } from '../model/types.ts';
+
+/** Map coordinates: x grows right, y grows down, in feet from the top-left corner of the property. */
+export type Pt = [number, number];
 
 export function pointInPolygon(x: number, y: number, pts: Pt[]): boolean {
   let inside = false;

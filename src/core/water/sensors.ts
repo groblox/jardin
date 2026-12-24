@@ -24,7 +24,7 @@ const kindOf = (e: EntityLite): Kind | null => {
 
 /**
  * Group temperature / humidity / soil-moisture sensors into one entry per device, using the entity id
- * (e.g. sensor.grnhs_2_temperature + sensor.grnhs_2_humidity → "GrnHs 2"). Only plain `sensor.<device>_<kind>`
+ * (e.g. sensor.greenhouse_2_temperature + sensor.greenhouse_2_humidity → "Greenhouse 2"). Only plain `sensor.<device>_<kind>`
  * entities are grouped, so forecasts and statistics helpers (…_24h_average, …_0d) are left out.
  */
 export function groupSensorEntities(entities: EntityLite[]): LinkedSensor[] {

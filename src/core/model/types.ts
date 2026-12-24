@@ -1,10 +1,10 @@
 // Shared domain model. Layout units are feet (square-foot gardening grid);
 // physics (water, temperature, radiation) is metric internally and converted for display.
+import type { Pt } from '../shared/polygon.ts';
+
+export type { Pt };
 
 export type SoilType = 'sand' | 'sandy-loam' | 'loam' | 'clay-loam' | 'clay' | 'raised-mix';
-
-/** Map coordinates: x grows right, y grows down, in feet from the top-left corner of the property. */
-export type Pt = [number, number];
 
 export type ObstacleSource = 'manual' | 'canopy-map' | 'osm' | 'photo';
 
@@ -222,7 +222,7 @@ export interface NotifySettings {
   frostAlerts: boolean;
   /** Publish per-bed sensors (soil water, next watering) into Home Assistant. */
   publishSensors: boolean;
-  /** Where Jardin can be reached from your phone, e.g. "http://garden.local:8787". Notifications link to it (blank = no links). */
+  /** Where Jardin can be reached from your phone, e.g. "http://garden.example:8787". Notifications link to it (blank = no links). */
   appUrl?: string;
 }
 

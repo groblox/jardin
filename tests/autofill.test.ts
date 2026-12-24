@@ -10,7 +10,7 @@ import { PLANTS, getPlant } from '../src/core/crops/plants.ts';
 import type { Bed, BedPlanting } from '../src/core/model/types.ts';
 
 // Last frost Mar 16, first frost Nov 23, north at the top of the map; planning 2027 from Nov 2026.
-const site = { ...sampleGarden(new Date(2026, 10, 9)).site, lastFrost: '03-16', firstFrost: '11-23', northDeg: 0, lat: 33.4 };
+const site = { ...sampleGarden(new Date(2026, 10, 9)).site, lastFrost: '03-16', firstFrost: '11-23', northDeg: 0, lat: 35.8 };
 const opts: FillOptions = { site, season: 2027, notBefore: new Date(2026, 10, 9) };
 const sunny = () => 8;
 const mk = (b: Partial<Bed> = {}, sunAt: FillBed['sunAt'] = sunny): FillBed => ({ bed: newBed({ widthFt: 4, lengthFt: 8, ...b }), sunAt });
