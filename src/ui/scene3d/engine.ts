@@ -2,7 +2,7 @@
 // React, and works nothing out about the sun itself: the shade it shows is the shade the maps show.
 import {
   BufferGeometry, CanvasTexture, CircleGeometry, Color, DirectionalLight, Group, HemisphereLight, Line, LineBasicMaterial, Mesh, MeshBasicMaterial, PerspectiveCamera,
-  Plane, PlaneGeometry, Raycaster, Scene, ShapeGeometry, SphereGeometry, SRGBColorSpace, Vector2, Vector3, WebGLRenderer, type BufferAttribute,
+  Plane, PlaneGeometry, Raycaster, Scene, ShapeGeometry, SphereGeometry, SRGBColorSpace, Vector2, Vector3, WebGLRenderer, type BufferAttribute, type Sprite,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { Pt } from '../../core/model/types.ts';
@@ -10,6 +10,7 @@ import { FOV_DEG, type CameraPose, type Vec3 } from '../../core/scene/camera.ts'
 import { sceneHeight, type SceneModel } from '../../core/scene/scene.ts';
 import { clamp, DEG } from '../../core/shared/util.ts';
 import type { ThingRef } from '../../core/site/edit.ts';
+import { placeLabels } from '../../core/site/labels.ts';
 import { Resources } from './resources.ts';
 import { groundShape, nameTag, SolidBuilder } from './solids.ts';
 
@@ -51,6 +52,8 @@ export class SceneEngine {
   #frame = 0;
   #flight: { from: CameraPose; to: CameraPose; start: number } | null = null;
   #raycaster = new Raycaster();
+  #ball: Mesh | null = null;
+  #tags: Sprite[] = [];
 
   /** Throws when the browser can't draw 3D. */
   constructor(events: EngineEvents) {
@@ -84,9 +87,11 @@ export class SceneEngine {
     const { group, res } = this.#solids;
     res.clear(group);
     group.add(...new SolidBuilder(res, model, this.#invalidate).build());
+    this.#tags = [];
     for (const bed of model.beds) {
       const tag = nameTag(res, bed.name);
       tag.position.set(bed.x - model.widthFt / 2, bed.heightFt + 2.2, bed.y - model.depthFt / 2);
+      this.#tags.push(tag);
       group.add(tag);
     }
     const size = Math.max(model.widthFt, model.depthFt);
@@ -137,6 +142,7 @@ export class SceneEngine {
   setSun({ now, path }: SunPosition): void {
     const { group, res } = this.#sun;
     res.clear(group);
+    this.#ball = null;
     const model = this.#model;
     if (!model) return;
     const far = Math.max(model.widthFt, model.depthFt, sceneHeight(model)) * 0.95;
@@ -148,6 +154,7 @@ export class SceneEngine {
       const ball = new Mesh(res.keep(new SphereGeometry(far * 0.035, 20, 14)), res.keep(new MeshBasicMaterial({ color: '#ffc533' })));
       ball.position.set(...now).multiplyScalar(far);
       group.add(ball);
+      this.#ball = ball;
       this.#light.position.set(...now);
     }
     // Low sun is weaker and the sky dims with it.
@@ -276,6 +283,22 @@ export class SceneEngine {
     this.#frame ||= requestAnimationFrame(this.#draw);
   };
 
+  /** Beds that stand behind each other would have their names on top of each other: move those apart. */
+  #spreadTags(): void {
+    this.#camera.updateMatrixWorld();
+    const { width, height } = this.#renderer.getSize(new Vector2());
+    const perUnit = (this.#camera.projectionMatrix.elements[5] * height) / 2;
+    const requests = this.#tags.flatMap((tag) => {
+      const at = tag.position.clone().project(this.#camera);
+      if (at.z > 1) return []; // behind the camera
+      const [x, y, w, h] = [((at.x + 1) * width) / 2, ((1 - at.y) * height) / 2, tag.scale.x * perUnit, tag.scale.y * perUnit];
+      return [{ item: { tag, x, y, w, h }, w, h, spots: [[x, y - h / 2]] as Pt[], priority: 0, required: true }];
+    });
+    for (const { item: { tag, x, y, w, h }, x: toX, y: toY } of placeLabels(requests, { x0: 0, y0: 0, x1: width, y1: height }, 2)) {
+      tag.center.set(0.5 - (toX - x) / w, 0.5 - (y - toY) / h);
+    }
+  }
+
   #draw = (now: number) => {
     this.#frame = 0;
     if (this.#flight) {
@@ -286,6 +309,9 @@ export class SceneEngine {
       if (t === 1) this.#flight = null;
       this.#place({ position: between(from.position, to.position), target: between(from.target, to.target) });
     }
+    this.#spreadTags();
+    // Looking from where the sun is, it would stand between you and the yard.
+    if (this.#ball) this.#ball.visible = this.#camera.position.angleTo(this.#ball.position) > 12 * DEG;
     this.#renderer.render(this.#scene, this.#camera);
     this.canvas.dataset.frames = String(Number(this.canvas.dataset.frames) + 1);
   };

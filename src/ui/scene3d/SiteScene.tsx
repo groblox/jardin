@@ -1,5 +1,5 @@
 // The yard in 3D: look round it, scrub through the day, pick things, move them and add new ones.
-import { useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
+import { useRef, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
 import type { Pt } from '../../core/model/types.ts';
 import { CAMERA_VIEWS, type CameraView } from '../../core/scene/camera.ts';
 import { boxAt, newBuilding, newFence, newTree, type ThingRef } from '../../core/site/edit.ts';
@@ -12,7 +12,7 @@ import { TOOL_INFO } from '../views/site/tools.ts';
 import type { SiteEditor, Tool } from '../views/site/useSiteEditor.ts';
 import { ViewSwitch } from '../views/site/ViewSwitch.tsx';
 import type { SceneEngine } from './engine.ts';
-import { useSceneEngine, type GroundCover } from './useSceneEngine.ts';
+import { useSceneEngine } from './useSceneEngine.ts';
 
 const TOOLS: Tool[] = ['select', 'bed', 'tree', 'building', 'fence'];
 const NAMES: Partial<Record<Tool, string>> = { bed: 'Bed', tree: 'Tree', building: 'Building', fence: 'Fence' };
@@ -28,9 +28,8 @@ function place(editor: SiteEditor, [x, y]: Pt) {
 }
 
 export function SiteScene({ editor }: { editor: SiteEditor }) {
-  const { tool, selected, select } = editor;
-  const [cover, setCover] = useState<GroundCover>('now');
-  const { hostRef, compass, engine, trouble, tryAgain, camera, look, sunUp } = useSceneEngine(editor, cover);
+  const { tool, selected, select, sunMode, setSunMode } = editor;
+  const { hostRef, compass, engine, trouble, tryAgain, camera, look, sunUp } = useSceneEngine(editor);
   const press = useRef<{ x: number; y: number; thing: ThingRef | null; drag: { ref: ThingRef; from: Pt } | null } | null>(null);
   const placing = tool !== 'select';
 
@@ -99,8 +98,8 @@ export function SiteScene({ editor }: { editor: SiteEditor }) {
               {CAMERA_VIEWS.map((v) => <option key={v.id} value={v.id} disabled={v.id === 'sun' && !sunUp}>{v.label}</option>)}
             </select>
             <div className="segmented small" role="radiogroup" aria-label="On the ground">
-              <button role="radio" aria-checked={cover === 'now'} className={cover === 'now' ? 'active' : ''} onClick={() => setCover('now')}>Shade now</button>
-              <button role="radio" aria-checked={cover === 'hours'} className={cover === 'hours' ? 'active' : ''} onClick={() => setCover('hours')}>Hours of sun</button>
+              <button role="radio" aria-checked={sunMode === 'shadow'} className={sunMode === 'shadow' ? 'active' : ''} onClick={() => setSunMode('shadow')}>Shade now</button>
+              <button role="radio" aria-checked={sunMode === 'avg'} className={sunMode === 'avg' ? 'active' : ''} onClick={() => setSunMode('avg')}>Hours of sun</button>
             </div>
             <span className="muted small scene-tip">{selected ? 'Drag it to move it' : `Drag to turn · ${click} a thing to change it`}</span>
           </div>

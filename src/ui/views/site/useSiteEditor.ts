@@ -12,6 +12,8 @@ import { useGarden } from '../../state/garden.tsx';
 
 export type Tool = 'select' | 'lot' | 'bed' | 'building' | 'tree' | 'fence' | 'measure';
 export type SunStyle = 'heat' | 'shade';
+/** Hours of sun averaged over a period, or the shadows at one moment. */
+type SunMode = 'avg' | 'shadow';
 export type MapPick = ((x: number, y: number) => void) | null;
 export type SetMapPick = (fn: MapPick, hint?: string) => void;
 
@@ -53,7 +55,11 @@ export function useSiteEditor() {
   const [focusId, setFocusId] = useState<string | null>(null);
   const [measure, setMeasure] = useState<Span | null>(null);
 
-  const [sunMode, setSunMode] = useState<'avg' | 'shadow'>('avg');
+  // The map starts with the hours of sun, the 3D view with the shade of the moment; each keeps what was chosen in it.
+  const [sunModes, setSunModes] = useState<{ map: SunMode; scene: SunMode }>({ map: 'avg', scene: 'shadow' });
+  const view = flat ? 'map' : 'scene';
+  const sunMode = sunModes[view];
+  const setSunMode = (mode: SunMode) => setSunModes((m) => ({ ...m, [view]: mode }));
   const [sunStyle, setSunStyle] = useState<SunStyle>(() => loadPref('sunStyle', 'heat'));
   const [shadeDate, setShadeDate] = useState(() => isoDate(new Date()));
   const [shadeMinutes, setShadeMinutes] = useState(13 * 60);

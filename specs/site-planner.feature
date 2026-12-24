@@ -51,7 +51,7 @@ Feature: Draw the site and walk round it in 3D
     Given the sample yard
     When I choose the view "<view>"
     Then the camera stands to the <side> and looks at the middle of the lot
-    And the whole lot is in the picture
+    And the whole lot is in the picture, with everything on it
 
     Examples:
       | view  | side  |

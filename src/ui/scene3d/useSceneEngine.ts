@@ -16,12 +16,9 @@ import type { SiteEditor } from '../views/site/useSiteEditor.ts';
 import { SceneEngine } from './engine.ts';
 import { groundPicture, shadePicture } from './pictures.ts';
 
-/** What lies on the ground: the shade right now, or a season's hours of sun. */
-export type GroundCover = 'now' | 'hours';
-
 const AROUND = '#8d9b78';
 
-export function useSceneEngine(editor: SiteEditor, cover: GroundCover) {
+export function useSceneEngine(editor: SiteEditor) {
   const { garden, sun } = useGarden();
   const { site } = garden;
   const [box, size] = useElementSize<HTMLDivElement>();
@@ -102,16 +99,17 @@ export function useSceneEngine(editor: SiteEditor, cover: GroundCover) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engine, model, tiles, version]);
 
-  const shade = useShadeNow(editor, cover === 'now', 48_000);
-  const season = sun.season;
+  const shade = useShadeNow(editor, editor.sunMode === 'shadow', 48_000);
+  // The Sun step offers other periods than the growing season.
+  const hours = editor.sunMode === 'avg' ? (editor.step === 'sun' ? sun.map : sun.season) : null;
   useEffect(() => {
     if (!engine) return;
     const paint: SunPaint | null = shade
       ? { kind: 'now', ...shade, sunUp: shade.sample.el > 0 }
-      : cover === 'hours' && season ? { kind: 'heat', map: season } : null;
+      : hours && { kind: 'heat', map: hours };
     engine.setShade(paint && shadePicture(site, paint));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [engine, model, shade, cover, season]);
+  }, [engine, model, shade, hours]);
 
   const { azimuth, elevation } = sunPosition(moment, site.lat, site.lon);
   const sunUp = elevation > 0;

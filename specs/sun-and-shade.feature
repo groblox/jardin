@@ -84,3 +84,12 @@ Feature: See the sun and the shade
     And I move the date to December 21
     Then the time shown is "9:00 AM"
     And the date shown is "Dec 21"
+
+  @browser
+  Scenario: The 3D view and the panel beside it speak of the same sun
+    Given Jardin is open on "Site & sun"
+    When I switch to the 3D view
+    And I go to the step "Sun"
+    Then the picture and the panel both show the shade at one moment
+    When I ask the picture for the hours of sun
+    Then the picture and the panel both show the hours of sun

@@ -74,7 +74,7 @@ h3.sub { margin: 10px 0 0; font-size: 14px; }
   .map-hint { top: auto; bottom: 64px; right: 10px; }
   .scalebar { top: auto; bottom: 26px; }
   .map-legend { max-width: calc(100% - 100px); }
-  .legend-toggle { display: inline-flex; align-self: flex-start; border: none; }
+  .legend-toggle { display: inline-flex; align-items: center; align-self: flex-start; border: none; }
   .map-legend.collapsed { padding: 3px; }
   .map-legend.collapsed > :not(.legend-toggle) { display: none; } }
 @media (pointer: coarse) {

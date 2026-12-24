@@ -89,7 +89,7 @@ export function cameraPose(site: Pick<Site, 'lat' | 'lon' | 'northDeg' | 'widthF
   const tanV = Math.tan((FOV_DEG * DEG) / 2);
   const tanH = tanV * clamp(aspect, 0.2, 5);
   let distance = 10;
-  for (const c of lotCorners(site.widthFt, site.depthFt, view === 'top' ? 0 : heightFt)) {
+  for (const c of lotCorners(site.widthFt, site.depthFt, heightFt)) {
     const rel: Vec3 = [c[0] - target[0], c[1] - target[1], c[2] - target[2]];
     distance = Math.max(distance, dot(rel, back) + Math.abs(dot(rel, right)) / tanH, dot(rel, back) + Math.abs(dot(rel, up)) / tanV);
   }

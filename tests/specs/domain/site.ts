@@ -11,7 +11,7 @@ import { toHeightfield, type LidarGrid } from '../../../src/core/site/lidar.ts';
 import { buildDraft, extractCrowns, osmBuildingHeight } from '../../../src/core/site/survey.ts';
 import { compileObstacles, transmission } from '../../../src/core/sun/transmission.ts';
 import { sunSample } from '../../../src/core/sun/samples.ts';
-import { bed, gardenWith, planting, sample, TODAY } from '../../support/gardens.ts';
+import { bed, gardenWith, planting, sample, today, TODAY } from '../../support/gardens.ts';
 import type { Steps, World } from '../steps.ts';
 
 const trees = (g: Garden) => g.site.obstacles.filter((o) => o.kind === 'tree');
@@ -110,8 +110,8 @@ export const siteSteps = (steps: Steps) => steps
     expect(at).toBe(true);
     expect([pose.target[0], pose.target[2]]).toEqual([0, 0]);
   })
-  .on('the whole lot is in the picture', ({ garden, pose }) => {
-    for (const corner of lotCorners(garden.site.widthFt, garden.site.depthFt, 0)) {
+  .on('the whole lot is in the picture, with everything on it', ({ garden, pose }) => {
+    for (const corner of lotCorners(garden.site.widthFt, garden.site.depthFt, sceneHeight(buildScene(garden, today())))) {
       const at = project(pose, ASPECT, corner)!;
       expect(Math.max(...at.map(Math.abs))).toBeLessThanOrEqual(1);
     }

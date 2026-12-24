@@ -7,6 +7,8 @@ import { page, saved, savedWhen } from './world.ts';
 const canvas = (w: World) => page(w).locator('.scene-host canvas');
 const frames = async (w: World) => Number(await canvas(w).getAttribute('data-frames'));
 const trees = (g: Garden) => g.site.obstacles.filter((o) => o.kind === 'tree').length;
+const ground = (w: World) => page(w).getByRole('radiogroup', { name: 'On the ground' });
+const panel = (w: World) => page(w).getByRole('radiogroup', { name: 'Sun view' });
 const show = (w: World, name: 'Map' | '3D') => page(w).getByRole('radiogroup', { name: 'How to show the yard' }).getByRole('radio', { name }).click();
 
 /** Wait until the picture stands still. */
@@ -55,6 +57,16 @@ export const siteSteps = (steps: Steps) => steps
   .on('I choose to see the shade at one moment', async (w) => {
     await page(w).locator('.steps button', { hasText: 'Sun' }).click();
     await page(w).getByRole('radio', { name: 'Shadows at a time' }).click();
+  })
+  .on('I go to the step {string}', (w, name) => page(w).locator('.steps button', { hasText: name }).click())
+  .on('I ask the picture for the hours of sun', (w) => ground(w).getByRole('radio', { name: 'Hours of sun' }).click())
+  .on('the picture and the panel both show the shade at one moment', async (w) => {
+    await ground(w).getByRole('radio', { name: 'Shade now', checked: true }).waitFor();
+    await panel(w).getByRole('radio', { name: 'Shadows at a time', checked: true }).waitFor();
+  })
+  .on('the picture and the panel both show the hours of sun', async (w) => {
+    await ground(w).getByRole('radio', { name: 'Hours of sun', checked: true }).waitFor();
+    await panel(w).getByRole('radio', { name: 'Hours of sun', checked: true }).waitFor();
   })
   .on('I leave it alone for a second', async (w) => {
     await settled(w);
