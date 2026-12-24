@@ -1,0 +1,72 @@
+/* The Auto-fill dialog. */
+.af-head, .af-foot { display: flex; align-items: center; gap: 10px; padding: 10px 16px; flex-wrap: wrap; }
+.af-head { justify-content: space-between; border-bottom: 1px solid var(--border); }
+.af-head h2 { margin: 0; font-size: 17px; display: inline-flex; align-items: center; gap: 8px; }
+.af-foot { border-top: 1px solid var(--border); }
+.af-body { overflow: auto; padding: 14px 16px; display: flex; flex-direction: column; gap: 14px; min-height: 0; flex: 1; }
+.af-body > p { margin: 0; }
+.af-beds { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px 10px; display: flex; flex-direction: column; gap: 6px; margin: 0; }
+.af-beds legend { font-size: 12px; color: var(--text-muted); padding: 0 6px; }
+.af-beds label { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.af-household { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.af-picker { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.af-picker input[type='search'] { flex: 1; min-width: 180px; }
+.af-crops { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 4px; max-height: 340px; overflow-y: auto; }
+.af-crops li { display: flex; align-items: center; gap: 6px; border: 1px solid transparent; border-radius: 8px; padding: 3px 8px; }
+.af-crops li > label:first-child { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; cursor: pointer; }
+.af-crops li.on { border-color: var(--accent); background: var(--accent-soft); }
+.af-crops li.off { opacity: 0.55; }
+.af-crops li.off > label:first-child { cursor: not-allowed; }
+.af-qty { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; color: var(--text-secondary); }
+.af-qty input { width: 64px; }
+.af-wait { align-items: center; justify-content: center; text-align: center; min-height: 240px; }
+.af-wait p { margin: 0; }
+.af-spinner { width: 28px; height: 28px; border-radius: 50%; border: 3px solid var(--border); border-top-color: var(--accent); animation: af-spin 0.9s linear infinite; }
+@keyframes af-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .af-spinner { animation-duration: 3s; } }
+.af-who { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); }
+.af-who.claude { background: var(--accent-soft); }
+.af-who p { margin: 2px 0 0; }
+.af-problems, .af-checks ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.af-checks { display: flex; flex-direction: column; gap: 4px; }
+.af-plan { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 10px; }
+.af-plan li { display: flex; align-items: center; gap: 10px; padding: 8px 12px; }
+.af-plan li + li { border-top: 1px solid var(--border); }
+.af-plan li.out { opacity: 0.45; }
+.af-tag { font-size: 11px; padding: 1px 7px; border-radius: 999px; background: var(--surface-2); color: var(--text-secondary); margin-left: 4px; }
+.af-tag.pick { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.af-previews { display: flex; flex-wrap: wrap; gap: 16px; }
+.af-mini { margin: 0; }
+.af-mini figcaption { margin-bottom: 4px; }
+.af-mini-grid { display: grid; gap: 2px; padding: 4px; border-radius: 6px; background: var(--bed-line); width: max-content; max-width: 100%; }
+.af-cell { width: var(--cell); height: var(--cell); border-radius: 2px; background: var(--soil); display: grid; place-items: center; overflow: hidden; font-size: calc(var(--cell) * 0.6); line-height: 1; }
+.af-cell.old { background: var(--soil-filled); opacity: 0.8; }
+.af-cell.pick { background: var(--soil-filled); box-shadow: inset 0 0 0 2px var(--accent); }
+.af-cell.suggested { background: var(--soil-filled); box-shadow: inset 0 0 0 2px var(--series-1); }
+@media (max-width: 700px) {
+  .af-crops { grid-template-columns: 1fr; max-height: none; }
+  .af-plan li { flex-wrap: wrap; } }
+.af-legend { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; margin: 0; }
+.af-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 3px; background: var(--soil-filled); vertical-align: -3px; margin-right: -4px; }
+.af-swatch.pick { box-shadow: inset 0 0 0 2px var(--accent); }
+.af-swatch.suggested { box-shadow: inset 0 0 0 2px var(--series-1); }
+.af-swatch.old { opacity: 0.8; }
+.af-notplanted { color: var(--warning-ink); }
+.af-claude { margin: 0; }
+.af-foot .primary { margin-left: auto; }
+.af-tag { white-space: nowrap; }
+.af-body > * { flex-shrink: 0; }
+.af-follow { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; }
+.af-follow input { margin-top: 3px; }
+/* "fall", not "follow": .follow is already a global list style (the Beds page's follow-on crops). */
+.af-tag.fall, .af-tag.spring { background: var(--surface-2); color: var(--text-primary); box-shadow: inset 0 0 0 1px var(--series-2); }
+.af-cell { position: relative; }
+.af-cell.fall, .af-cell.spring { background: var(--soil-filled); box-shadow: inset 0 0 0 2px var(--series-2); }
+/* A square with two crops, one after the other: the summer crop drawn, a corner mark for the fall crop. */
+.af-cell.has-then::after { content: ''; position: absolute; right: 0; bottom: 0; width: 40%; height: 40%; background: var(--series-2); clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+.af-then { position: absolute; right: 0; bottom: 0; z-index: 1; width: 54%; height: 54%; display: grid; place-items: center; background: var(--surface-1); border-radius: 3px 0 2px 0; box-shadow: 0 0 0 1px var(--series-2); font-size: calc(var(--cell) * 0.32); line-height: 1; }
+.af-swatch.fall { position: relative; overflow: hidden; }
+.af-swatch.fall::after { content: ''; position: absolute; right: 0; bottom: 0; width: 55%; height: 55%; background: var(--series-2); clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+@media (max-width: 700px) {
+  dialog.autofill .af-head { padding-top: calc(10px + env(safe-area-inset-top)); }
+  dialog.autofill .af-foot { padding-bottom: calc(10px + env(safe-area-inset-bottom)); } }

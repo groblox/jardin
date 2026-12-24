@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Bed, Obstacle, SetupStepId } from '../../../core/model/types.ts';
 import { newBed } from '../../../core/gardenfile/defaults.ts';
-import { firstOpenStep, isSampleBed, setupSteps, STEP_IDS } from '../../../core/gardenfile/setup.ts';
+import { firstOpenStep, isSampleBed, setupSteps, confirmStep } from '../../../core/gardenfile/setup.ts';
 import { isoDate } from '../../../core/shared/util.ts';
 import { addBed, addObstacle, changeBed, changeObstacle, moveThing, removeThing, turnBed, type ThingRef } from '../../../core/site/edit.ts';
 import type { DraftItem } from '../../../core/site/survey.ts';
@@ -132,7 +132,7 @@ export function useSiteEditor() {
 
     /** Tick this step off and go on; after the last, on to the beds themselves. */
     nextStep() {
-      update((g) => ({ ...g, setup: { ...g.setup, confirmed: [...new Set([...(g.setup?.confirmed ?? []).filter((x) => STEP_IDS.includes(x)), step])] } }));
+      update((g) => confirmStep(g, step));
       const next = STEP_IDS[STEP_IDS.indexOf(step) + 1];
       if (next) return goStep(next);
       const first = beds.find((b) => !isSampleBed(b.id)) ?? beds[0];

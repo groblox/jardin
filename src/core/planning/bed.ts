@@ -16,7 +16,7 @@ export function plantCount(pl: BedPlanting, plant: PlantType): number {
 
 export interface Warning {
   plantingId?: string;
-  level: 'info' | 'warn' | 'bad';
+  level: 'good' | 'info' | 'warn' | 'bad';
   message: string;
   /** Warnings with the same group read as one line in a list (the same crop's squares, the same pair). */
   group?: string;
@@ -40,7 +40,7 @@ export function warningLines(ws: Warning[]): WarningLine[] {
     if (list) list.push(w);
     else by.set(k, [w]);
   }
-  const rank = { bad: 0, warn: 1, info: 2 } as const;
+  const rank = { bad: 0, warn: 1, info: 2, good: 3 } as const;
   return [...by.values()]
     .map((list) => {
       const w = list[0];
@@ -77,7 +77,8 @@ export function plantingsOutside(bed: Bed): BedPlanting[] {
 
 /**
  * Checks for a season's plantings: plantings that no longer fit the bed, companions that grow side by
- * side at the same time, squares too shady for the crop, tall crops shading sun-lovers, and crop rotation.
+ * side at the same time, squares too shady for the crop, tall crops shading sun-lovers, crop rotation, and
+ * crops this version of Jardin has no data for.
  */
 export function bedWarnings(bed: Bed, site: Site, sunAt?: (col: number, row: number) => number, season?: number): Warning[] {
   const out: Warning[] = [];
@@ -100,8 +101,7 @@ export function bedWarnings(bed: Bed, site: Site, sunAt?: (col: number, row: num
       if (cells.some(([c, r]) => cellsOf(other).some(([c2, r2]) => c === c2 && r === r2)) && activeTogether(pl, other, site))
         out.push({ plantingId: pl.id, level: 'bad', group: `overlap|${[plant.id, op.id].sort().join('|')}`, message: `${plant.name} and ${op.name} overlap in the same squares — move one of their dates` });
       if (!plant.avoid.includes(op.id) && !op.avoid.includes(plant.id)) continue;
-      const adjacent = cells.some(([c, r]) => cellsOf(other).some(([c2, r2]) => Math.abs(c - c2) <= 1 && Math.abs(r - r2) <= 1));
-      if (adjacent && activeTogether(pl, other, site))
+      if (neighbours(pl, other) && activeTogether(pl, other, site))
         out.push({ plantingId: pl.id, level: 'warn', group: `pair|${[plant.id, op.id].sort().join('|')}`, message: `${plant.name} and ${op.name} are poor companions side by side` });
     }
 
@@ -129,7 +129,29 @@ export function bedWarnings(bed: Bed, site: Site, sunAt?: (col: number, row: num
         out.push({ plantingId: pl.id, level: 'warn', group: `tall|${plant.id}|${[...shaded].sort().join(',')}`, message: `Tall ${plant.name} will shade ${[...shaded].join(', ')} — move it to the ${site.lat >= 0 ? 'north' : 'south'} edge` });
     }
   }
+  const unknown = bed.plantings.filter((p) => !PLANT_BY_ID[p.plantId] && (season == null || p.season === season));
+  for (const pl of unknown)
+    out.push({ plantingId: pl.id, level: 'info', group: `unknown|${pl.plantId}`, message: `“${pl.plantId}” isn’t a crop this version of Jardin knows — it’s kept in the garden, but left off the grid and out of the numbers` });
   for (const r of rotationIssues(bed, site, season)) out.push({ plantingId: r.plantingId, level: r.level, message: r.message });
+  return out;
+}
+
+const neighbours = (a: BedPlanting, b: BedPlanting) =>
+  cellsOf(a).some(([c, r]) => cellsOf(b).some(([c2, r2]) => Math.abs(c - c2) <= 1 && Math.abs(r - r2) <= 1));
+
+/** Crops that do each other good and grow side by side at the same time. Never a problem, so kept apart from the warnings. */
+export function goodCompany(bed: Bed, site: Site, season?: number): Warning[] {
+  const list = bed.plantings.filter((p) => PLANT_BY_ID[p.plantId] && (season == null || p.season === season));
+  const out: Warning[] = [];
+  list.forEach((a, i) => {
+    const pa = PLANT_BY_ID[a.plantId];
+    for (const b of list.slice(i + 1)) {
+      const pb = PLANT_BY_ID[b.plantId];
+      if (!pa.companions.includes(pb.id) && !pb.companions.includes(pa.id)) continue;
+      if (neighbours(a, b) && activeTogether(a, b, site))
+        out.push({ plantingId: a.id, level: 'good', group: `good|${[pa.id, pb.id].sort().join('|')}`, message: `${pa.name} and ${pb.name} grow well side by side` });
+    }
+  });
   return out;
 }
 

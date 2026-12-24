@@ -45,7 +45,7 @@ export function plantingInterval(pl: BedPlanting, site: Site): Interval {
   return { start, end, planned: !pl.plantedOn };
 }
 
-export function cellsOf(pl: BedPlanting): [number, number][] {
+export function cellsOf(pl: Pick<BedPlanting, 'plantId' | 'col' | 'row'>): [number, number][] {
   const span = PLANT_BY_ID[pl.plantId]?.span ?? 1;
   const out: [number, number][] = [];
   for (let r = 0; r < span; r++) for (let c = 0; c < span; c++) out.push([pl.col + c, pl.row + r]);

@@ -1,13 +1,13 @@
 import { useGarden } from './state/garden.tsx';
 import type { Tab } from './state/useNavigation.ts';
-import { TodayView } from './views/TodayView.tsx';
+import { TodayView } from './views/today/TodayView.tsx';
 import { HealthView } from './views/HealthView.tsx';
 import { JournalView } from './views/JournalView.tsx';
-import { BedsView } from './views/BedsView.tsx';
+import { BedsView } from './views/beds/BedsView.tsx';
 import { PlanView } from './views/PlanView.tsx';
 import { WaterView } from './views/WaterView.tsx';
 import { ForecastView } from './views/ForecastView.tsx';
-import { SettingsView } from './views/SettingsView.tsx';
+import { SettingsView } from './views/settings/SettingsView.tsx';
 import { Icon, type IconName } from './components/Icon.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { LoginScreen } from './components/LoginScreen.tsx';

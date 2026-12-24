@@ -1,7 +1,7 @@
+import { HARVEST_UNITS, JOURNAL_KINDS, seasonYields, harvestLb, defaultJournalKind } from '../../core/planning/journal.ts';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { JournalEntry } from '../../core/model/types.ts';
 import { useGarden } from '../state/garden.tsx';
-import { JOURNAL_KINDS, seasonYields, harvestLb, defaultJournalKind } from '../../core/planning/journal.ts';
 import { loadLastKind, saveLastKind } from '../prefs.ts';
 import { planningYear } from '../../core/planning/schedule.ts';
 import { seasonOfDate } from '../../core/planning/occupancy.ts';
@@ -15,7 +15,6 @@ import { BottomSheet } from '../components/Overlay.tsx';
 import { PlantIcon } from '../components/PlantIcon.tsx';
 
 type Draft = Omit<JournalEntry, 'id'>;
-const UNITS = ['lb', 'oz', 'kg', 'g', 'count', 'bunch'] as const;
 /** A harvest needs a crop and an amount; anything else needs a note or a crop. */
 const entryValid = (d: Draft) => !!d.date && (d.kind === 'harvest' ? !!d.plantId && (d.qty ?? 0) > 0 : !!d.text?.trim() || !!d.plantId);
 
@@ -54,7 +53,7 @@ function EntryFields<T extends Draft>({ value, onChange, crops, onKind }: { valu
           <span className="row gap">
             <NumberInput value={value.qty ?? 0} min={0} step={0.25} onChange={(v) => onChange({ ...value, qty: v })} />
             <select value={value.unit ?? 'lb'} onChange={(e) => onChange({ ...value, unit: e.target.value as JournalEntry['unit'] })} aria-label="Unit">
-              {UNITS.map((u) => <option key={u}>{u}</option>)}
+              {HARVEST_UNITS.map((u) => <option key={u}>{u}</option>)}
             </select>
           </span>
         </Field>

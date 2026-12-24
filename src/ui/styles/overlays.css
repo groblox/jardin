@@ -1,0 +1,107 @@
+/* What opens over the page: sheets, menus and help. */
+.bs-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  background: rgba(0, 0, 0, 0.36);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 16px;
+}
+.bs-handle { display: none; }
+.bs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px 10px 16px;
+  border-bottom: 1px solid var(--grid);
+  flex: none;
+}
+.bs-titles { min-width: 0; }
+.bs-title { margin: 0; font-size: 16.5px; font-weight: 650; line-height: 1.25; }
+.bs-sub { margin-top: 2px; }
+.bs-close { flex: none; }
+.bs-body {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px 16px 18px;
+}
+.bs-foot {
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--grid);
+  flex: none;
+}
+@media (max-width: 900px) {
+  .bs-overlay {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .bs-handle {
+    display: block;
+    width: 38px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--axis);
+    margin: 8px auto 0;
+    flex: none;
+  }
+  .bs-head { padding-top: 8px; }
+}
+@media (pointer: coarse) {
+  .bs-close { width: 44px; height: 44px; }
+}
+.am-wrap { position: relative; display: inline-flex; flex: none; }
+.am-trigger { width: 32px; height: 32px; color: var(--text-muted); }
+.am-pop {
+  position: fixed;
+  z-index: 70;
+  min-width: 204px;
+  max-width: min(264px, calc(100vw - 16px));
+  overflow-y: auto;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
+  padding: 5px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+button.am-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: none;
+  border-radius: 8px;
+  padding: 7px 10px;
+  min-height: 36px;
+  font-size: 13.5px;
+  color: var(--text-primary);
+}
+button.am-item:hover:not(:disabled) { background: var(--surface-2); }
+button.am-item.danger { color: var(--critical-ink); }
+.am-div { height: 1px; background: var(--grid); margin: 3px 6px; }
+.am-chips-group {
+  padding: 6px 8px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.am-group-label { font-weight: 600; font-size: 11px; letter-spacing: 0.02em; }
+.am-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.am-chips .chip { padding: 3px 9px; font-size: 12.5px; }
+@media (pointer: coarse) {
+  .am-trigger { width: 40px; height: 40px; }
+  button.am-item { min-height: 44px; font-size: 14px; }
+  .am-chips .chip { min-height: 38px; padding: 4px 11px; }
+}
+@media (max-width: 900px) {
+  .bs-foot {
+    padding: 10px 16px;
+  }
+}

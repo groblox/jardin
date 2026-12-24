@@ -33,6 +33,12 @@ export function clearSample(g: Garden): Garden {
 
 export const isSampleBed = (id: string) => SAMPLE_BEDS.has(id);
 
+/** The gardener says a step is finished. */
+export const confirmStep = (g: Garden, step: SetupStepId): Garden => ({
+  ...g,
+  setup: { ...g.setup, confirmed: [...new Set([...(g.setup?.confirmed ?? []).filter((x) => STEP_IDS.includes(x)), step])] },
+});
+
 export function setupSteps(g: Garden): SetupStep[] {
   const confirmed = new Set(g.setup?.confirmed ?? []);
   const obs = g.site.obstacles;

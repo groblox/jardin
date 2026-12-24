@@ -4,6 +4,9 @@ import { PLANT_BY_ID } from '../crops/plants.ts';
 import { seasonOfDate } from './occupancy.ts';
 import { parseIso } from '../shared/util.ts';
 
+export type HarvestUnit = NonNullable<JournalEntry['unit']>;
+export const HARVEST_UNITS: readonly HarvestUnit[] = ['lb', 'oz', 'kg', 'g', 'count', 'bunch'];
+
 const TO_LB: Record<string, number> = { lb: 1, oz: 1 / 16, kg: 2.20462, g: 0.00220462 };
 
 export function harvestLb(e: JournalEntry): number | null {

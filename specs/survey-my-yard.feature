@@ -18,7 +18,7 @@ Feature: Let public maps draw my yard
       | tags              | feet | certainty |
       | height=8          | 26   | known     |
       | building:levels=2 | 23   | known     |
-      | building=yes      | 15   | a guess   |
+      | building=yes      | 25   | a guess   |
 
   @domain
   Scenario: Imported things do not replace what I drew

@@ -1,0 +1,164 @@
+/* The frame around every page: top bar, tabs, sign-in. */
+.boot { display: flex; gap: 10px; align-items: center; justify-content: center; height: 100vh; font-size: 18px; color: var(--accent); }
+.boot-error { flex-direction: column; gap: 12px; padding: 24px; text-align: center; font-size: 14px; color: var(--text-secondary); }
+.boot-error .icon { color: var(--accent); }
+.boot-error h1 { margin: 0; font-size: 20px; color: var(--text-primary); }
+.boot-error p { margin: 0; max-width: 46ch; }
+button.brand { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; font-size: 16px; white-space: nowrap; border: none; background: none; padding: 6px 8px; letter-spacing: -0.01em; }
+.brand-mark { color: var(--accent); }
+.brand-site { font-weight: 500; color: var(--text-muted); font-size: 13px; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+.brand-site::before { content: '\00B7'; margin-right: 6px; }
+.tabs { display: flex; gap: 2px; overflow-x: auto; flex: 1; scrollbar-width: none; align-self: stretch; align-items: center; }
+.tabs button { display: inline-flex; align-items: center; gap: 7px; border: none; background: none; border-radius: 8px; white-space: nowrap; color: var(--text-secondary); padding: 6px 10px; position: relative; }
+.tabs button .icon { opacity: 0.8; }
+.tabs button.active { color: var(--accent); font-weight: 650; background: var(--accent-soft); }
+.tabs button.active .icon { opacity: 1; }
+.tabs button.tab-more { display: none; }
+.tab-short { display: none; }
+.nav-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--serious); flex: none; }
+.topbar-right { display: flex; gap: 6px; align-items: center; white-space: nowrap; }
+button.wx-chip { display: inline-flex; gap: 6px; align-items: center; border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px; min-height: 30px; font-size: 13px; }
+button.wx-chip.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.save-state { display: inline-flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: 12px; padding: 0 4px; }
+.save-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--good); }
+.save-state.saving .save-dot { background: var(--warning); }
+.save-state.error { color: var(--critical-ink); font-weight: 600; }
+.save-state.error .save-dot { background: var(--critical); }
+@media (max-width: 1180px) {
+  .tabs button { padding: 6px 8px; gap: 5px; }
+  .brand-site { display: none; } }
+@media (max-width: 1020px) {
+  .tab-label { display: none; }
+  .tab-short { display: inline; } }
+@media (max-width: 900px) {
+  /* Phone: section tabs become a 4-item bottom bar (Today · Beds · Water · More). */
+  .tabs {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 0;
+    background: var(--surface-1); border-top: 1px solid var(--border);
+  }
+  .tabs button { border-radius: 8px; }
+  .tabs button.in-more { display: none; }
+  .tabs button.tab-more { display: inline-flex; }
+  .tabs button .nav-dot { position: absolute; box-shadow: 0 0 0 2px var(--surface-1); }
+  .tabs button.active { background: none; }
+  .tabs button.active .icon { background: var(--accent-soft); border-radius: 999px; padding: 2px 10px; box-sizing: content-box; }
+  .tab-short { display: block; } }
+.more-backdrop { position: fixed; inset: 0; z-index: 19; background: rgba(0, 0, 0, 0.25); }
+.more-sheet {
+  position: fixed; right: 8px; left: 8px; bottom: calc(58px + env(safe-area-inset-bottom) + 6px); z-index: 21;
+  max-width: 340px; margin-left: auto; background: var(--surface-1); border: 1px solid var(--border);
+  /* A phone on its side is shorter than the list. */
+  max-height: calc(100dvh - 76px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); overflow-y: auto;
+  border-radius: 14px; padding: 6px; box-shadow: 0 10px 32px rgba(0, 0, 0, 0.22);
+  display: flex; flex-direction: column; gap: 2px;
+}
+button.more-item {
+  display: flex; flex-shrink: 0; align-items: center; gap: 10px; width: 100%; text-align: left;
+  border: none; background: none; padding: 10px 12px; border-radius: 10px; font-size: 14px; color: var(--text-primary);
+}
+button.more-item:hover:not(:disabled) { background: var(--surface-2); }
+button.more-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 650; }
+.more-version { text-align: center; margin: 4px 0 2px; }
+@media (max-width: 480px) {
+  .save-label { display: none; } }
+.skip-link { position: fixed; top: 8px; left: 8px; z-index: 100; padding: 8px 14px; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 600; text-decoration: none; transform: translateY(-150%); transition: transform 0.15s ease; }
+.skip-link:focus { transform: translateY(0); outline: 2px solid var(--text-primary); outline-offset: 2px; }
+@media (pointer: coarse) {
+  button.wx-chip { min-height: 36px; } }
+.app-banner { position: sticky; z-index: 9; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 16px; background: var(--accent-soft); border-bottom: 1px solid var(--border); font-size: 13px; }
+.app-banner.warning { background: color-mix(in srgb, var(--warning) 22%, var(--surface-1)); }
+.save-state.conflict { color: var(--warning-ink); font-weight: 600; }
+.save-state.conflict .save-dot { background: var(--warning); }
+@media print {
+  .tabs, .app-banner { display: none !important; } }
+.crash { max-width: 640px; margin: 24px auto; }
+.crash h2 { margin: 0 0 6px; }
+.crash-details { margin-top: 12px; text-align: left; font-size: 13px; width: 100%; max-width: 720px; }
+.crash-details pre { margin: 6px 0 0; padding: 10px; max-height: 240px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-size: 12px; background: var(--surface-2, var(--surface-1)); border: 1px solid var(--border); border-radius: 8px; }
+
+/* Undo toast: a close button next to Undo. (The top-bar Undo/Redo are no longer hidden on phones.) */
+.toast .toast-close { min-width: 28px; padding: 2px 6px; }
+.login-form { display: flex; flex-direction: column; gap: 10px; width: min(320px, 100%); text-align: left; }
+.login-form .primary { align-self: stretch; }
+.login-error { margin: 0; color: var(--critical, #b3261e); font-size: 13px; }
+.brand-ver { font-size: 11px; font-weight: 500; color: var(--text-muted); }
+.more-sheet .card { box-shadow: none; }
+@media (max-width: 900px) {
+  .tabs { padding-left: max(2px, env(safe-area-inset-left)); padding-right: max(2px, env(safe-area-inset-right)); } }
+@media (max-width: 640px) {
+  .brand-ver { display: none; }
+  /* If room still runs out (huge text, a very narrow screen), the name gives way, never a control. */
+  button.brand { gap: 6px; padding: 6px 4px; min-width: 0; overflow: hidden; }
+  .topbar-right { gap: 2px; margin-left: auto; flex: none; }
+  button.wx-chip { gap: 3px; padding: 3px 7px; }
+  button.wx-chip .tabular { letter-spacing: -0.01em; }
+  .save-state { padding: 0 3px; } }
+@media (max-width: 900px) {
+  .app-banner { top: calc(48px + env(safe-area-inset-top)); }
+  button.icon-btn.settings-topbar-btn { display: none; } }
+.app-banner {
+  top: calc(var(--topbar-h) + var(--safe-top));
+}
+@media (max-width: 900px) {
+  .topbar button.brand {
+    min-height: 30px;
+    padding: 2px 4px;
+    font-size: 15px;
+    gap: 5px;
+  }
+  .topbar .brand-mark {
+    width: 18px;
+    height: 18px;
+  }
+  .topbar button.wx-chip {
+    position: relative;
+    height: 26px;
+    min-height: 26px;
+    padding: 2px 9px;
+    gap: 4px;
+    font-size: 12.5px;
+    line-height: 1;
+  }
+  .topbar button.wx-chip::after {
+    content: '';
+    position: absolute;
+    inset: -6px -4px;
+  }
+  .topbar button.wx-chip > span:first-child {
+    font-size: 14px;
+    line-height: 1;
+  }
+  .topbar button.wx-chip .icon {
+    width: 14px;
+    height: 14px;
+  }
+
+  /* Compact bottom navigation bar with compressed iOS home-indicator safe area */
+  .tabs {
+    padding: 4px max(2px, var(--safe-right)) var(--bottom-bar-safe) max(2px, var(--safe-left));
+  }
+  .tabs button {
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    padding: 4px 0 2px;
+    min-height: 44px;
+    font-size: 11px;
+    line-height: 1.15;
+  }
+  .tabs button .icon {
+    padding: 2px 10px;
+    box-sizing: content-box;
+    border-radius: 999px;
+  }
+  .tabs button .nav-dot {
+    top: 4px;
+    right: calc(50% - 17px);
+  }
+  .more-sheet {
+    bottom: calc(var(--bottom-bar-h) + 8px);
+    max-height: calc(100dvh - var(--topbar-h) - var(--safe-top) - var(--bottom-bar-h) - 24px);
+  } }
+@media (max-width: 900px) and (max-height: 500px) {
+  .app-banner { top: 0; } }

@@ -1,0 +1,229 @@
+/* Today. */
+.today-hero { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.card.today-hero > * + * { margin-top: 0; }
+.today-hero h1 { letter-spacing: -0.02em; line-height: 1.2; }
+.hero-wx { display: flex; align-items: center; }
+button.wx-strip { display: flex; }
+.wx-day { display: flex; flex-direction: column; align-items: center; border-radius: 9px; }
+.wx-day.frost { background: color-mix(in srgb, var(--series-1) 18%, transparent); }
+.wx-name { color: var(--text-secondary); font-weight: 600; font-size: 11.5px; }
+.wx-rain { color: var(--series-1); font-weight: 600; }
+
+.harvest-list { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; }
+.harvest-list li { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--grid); flex-wrap: wrap; }
+.hl-icon { font-size: 18px; width: 24px; text-align: center; }
+.quicklog { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 8px; }
+/* Quick note is one line until it has focus (9.7). */
+.quicknote.idle .quicklog { grid-template-columns: minmax(0, 1fr); }
+.quicknote .journal-mini { margin-bottom: 4px; }
+@media (max-width: 700px) {
+  .quicklog { grid-template-columns: 1fr 1fr; }
+  .quicklog input { grid-column: 1 / -1; }
+  .quicklog button { grid-column: 1 / -1; } }
+.today-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
+.agenda { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.agenda-title { font-weight: 600; }
+.bed-card-icons { font-size: 20px; display: flex; flex-wrap: wrap; gap: 4px; min-height: 24px; }
+@media (max-width: 900px) {
+  .today-layout { grid-template-columns: minmax(0, 1fr); } }
+.coming-day { margin-top: 10px; }
+.coming-date { font-weight: 600; color: var(--text-secondary); }
+.coming-list { list-style: none; padding: 0; margin: 2px 0 0; display: flex; flex-direction: column; gap: 2px; }
+button.link-row { display: flex; gap: 8px; align-items: center; width: 100%; text-align: left; border: none; background: none; padding: 4px 6px; min-height: 0; font-size: 13px; border-radius: 6px; }
+button.link-row:hover:not(:disabled) { background: var(--surface-2); }
+/* Keep the plan sentence beside its icon on a phone (it wraps inside instead of dropping below). */
+.strip-frostcheck { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-top: 8px; border-top: 1px solid var(--grid); }
+.next-plan h3 { margin-bottom: 4px; }
+.next-when { flex: none; white-space: nowrap; }
+.snooze-choices { align-items: center; flex-wrap: wrap; }
+.today-hero h1 { font-family: var(--font-display); font-weight: 600; letter-spacing: -0.01em; font-optical-sizing: auto; }
+
+/* Today hero: a wash from today's weather (frost, rain, a clear sky), else the season (core/heromood.ts). */
+.today-hero {
+  --hero-tint: var(--accent);
+  background: linear-gradient(120deg, color-mix(in srgb, var(--hero-tint) 17%, var(--surface-1)) 0%, var(--surface-1) 72%);
+  border-color: color-mix(in srgb, var(--hero-tint) 28%, var(--border));
+}
+.today-hero.mood-clear { --hero-tint: #f0b232; }
+.today-hero.mood-summer { --hero-tint: #e4a03c; }
+.today-hero.mood-spring { --hero-tint: #5f9a4e; }
+.today-hero.mood-autumn { --hero-tint: #c8693a; }
+.today-hero.mood-winter { --hero-tint: #7f9bb3; }
+.today-hero.mood-rain { --hero-tint: #5b7fa6; }
+.today-hero.mood-frost { --hero-tint: #5fa8e8; }
+
+/* Checking an item off Today: a tick and a green wash, then it slides out. */
+@keyframes agenda-check-off {
+  0% { opacity: 1; transform: none; max-height: 260px; }
+  35% { opacity: 1; transform: none; background-color: color-mix(in srgb, var(--good) 16%, transparent); }
+  100% { opacity: 0; transform: translateX(18px); max-height: 0; padding-top: 0; padding-bottom: 0; }
+}
+.agenda-item.leaving { animation: agenda-check-off 0.26s ease-in forwards; overflow: hidden; pointer-events: none; border-radius: 8px; }
+.agenda-item.leaving .agenda-title::before { content: '✓ '; color: var(--good-ink); }
+.agenda { gap: 18px; }
+.count-muted {
+  font-weight: 500;
+  color: var(--text-muted);
+  margin-left: 5px;
+  font-size: 13px;
+}
+.today-hero {
+  padding: 15px 18px;
+  gap: 12px 20px;
+}
+.today-hero h1 { font-size: 26px; margin: 2px 0 4px; }
+.hero-wx { font-size: 13px; gap: 7px; }
+.hero-wx-icon { font-size: 20px; }
+
+/* Flatten the 5-day strip: no nested grey box inside the hero card. */
+button.wx-strip {
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  padding: 2px 0;
+  gap: 2px;
+}
+button.wx-strip:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+}
+.wx-day { min-width: 54px; padding: 4px 4px; gap: 0; font-size: 12px; }
+.wx-icon { font-size: 18px; line-height: 1.15; }
+.wx-rain { font-size: 10.5px; line-height: 1.2; }
+@media (max-width: 700px) {
+  .today-hero { padding: 13px 14px 10px; gap: 10px; }
+  .today-hero h1 { font-size: 22px; }
+  button.wx-strip {
+    width: 100%;
+    justify-content: space-between;
+    padding-top: 9px;
+    border-top: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+    border-radius: 0;
+  }
+  .wx-day { min-width: 0; flex: 1; padding: 2px 2px; } }
+
+/* Slim Season bar & Setup banner */
+.today-strips {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.season-bar {
+  padding: 4px 2px 10px;
+  border-bottom: 1px solid var(--grid);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.season-bar-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+.season-bar-text {
+  min-width: 0;
+  line-height: 1.4;
+}
+.season-bar-cta {
+  flex: none;
+  font-weight: 600;
+  text-decoration: none;
+  padding: 0;
+}
+.season-bar-cta:hover { text-decoration: underline; }
+@media (max-width: 640px) {
+  .season-bar-second { display: none; } }
+@media (max-width: 480px) {
+  .season-bar-word { display: none; } }
+
+.setup-banner {
+  background: color-mix(in srgb, var(--accent-soft) 72%, var(--surface-1));
+  border-radius: 10px;
+  padding: 4px 10px;
+}
+button.setup-banner-main {
+  width: 100%;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border: none;
+  background: none;
+  padding: 6px 2px;
+  min-height: 36px;
+  text-align: left;
+  font-size: 13px;
+  color: var(--text-primary);
+}
+button.setup-banner-main:hover { background: none; }
+button.setup-banner-main .icon { color: var(--accent); flex: none; }
+.setup-banner-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.agenda-head, .agenda-row-main {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.agenda-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+.agenda-inline-form {
+  margin-top: 8px;
+}
+.agenda-item.p0 {
+  background: color-mix(in srgb, var(--critical) 8%, transparent);
+  margin: 0 -8px;
+  padding: 10px 8px;
+  border-radius: 8px;
+}
+.harvest-list li { padding: 6px 0; }
+.quicknote { padding-top: 12px; }
+.quicknote .quicklog input { background: var(--surface-1); }
+
+/* Unified Beds & sensors hairline list */
+.bs-row {
+  padding: 9px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.bs-row.dry .sn-name { font-weight: 650; color: var(--critical-ink); }
+button.bs-bed-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: none;
+  padding: 2px 0;
+  min-height: 0;
+  border-radius: 6px;
+}
+button.bs-bed-btn:hover { background: none; }
+button.bs-bed-btn:hover b { color: var(--accent); }
+.bs-bed-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.bs-bed-meta .bed-card-icons { font-size: 18px; min-height: 20px; }
+.bs-meter-wrap { width: 92px; flex: none; }
+.bs-empty-row { padding: 7px 0; }
+.bs-sensor-row { padding: 7px 0; }
+.coming-list li { border-top: none !important; }
+.setup-banner-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+  font-weight: 600;
+  flex: none;
+  white-space: nowrap;
+}
