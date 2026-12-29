@@ -5,9 +5,10 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { cleanPlantingNote, PLANTING_NOTE_MAX } from '../src/core/plantingnote.ts';
-import { migrateGarden, sampleGarden } from '../src/core/defaults.ts';
-import type { BedPlanting, Garden } from '../src/core/types.ts';
+import { cleanPlantingNote, PLANTING_NOTE_MAX } from '../src/core/model/plantingnote.ts';
+import { migrateGarden } from '../src/core/gardenfile/migrate.ts';
+import { sampleGarden } from '../src/core/gardenfile/sample.ts';
+import type { BedPlanting, Garden } from '../src/core/model/types.ts';
 
 const withNotes = (notes: unknown[]): Garden => {
   const g = sampleGarden(new Date(2025, 0, 10));

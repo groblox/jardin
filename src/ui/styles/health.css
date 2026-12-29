@@ -1,0 +1,32 @@
+/* Health. */
+.health-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
+.health-layout > .col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.risk-high { border-left: 4px solid var(--critical); }
+.risk-watch { border-left: 4px solid var(--warning); }
+.ddbar-track { position: relative; height: 10px; background: var(--surface-2); border-radius: 5px; overflow: visible; }
+.ddbar-fill { height: 100%; border-radius: 5px; background: var(--series-4); }
+.ddbar-mark { position: absolute; top: -3px; width: 2px; height: 16px; background: var(--text-primary); }
+@media (max-width: 900px) {
+  .health-layout { grid-template-columns: minmax(0, 1fr); } }
+.health-layout > .col { gap: 18px; }
+.health-view .risk {
+  padding: 8px 0 8px 12px;
+  border-top: none;
+}
+.health-view .risk h3 { margin: 0; }
+.health-view .risk p { margin: 2px 0; }
+.risk-low-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 6px;
+}
+.risk-low-item + .risk-low-item {
+  border-top: 1px solid var(--grid);
+  padding-top: 10px;
+}
+.risk-low-item p { margin: 0; }
+.health-view .journal-mini li { padding: 7px 0; }
+.health-log-panel {
+  padding: 14px 16px;
+}

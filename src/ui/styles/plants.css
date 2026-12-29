@@ -1,0 +1,34 @@
+/* Crop pictures and growing guides. */
+.plant-sprite { display: inline-block; width: 1.25em; height: 1.25em; vertical-align: -0.28em; object-fit: contain; flex: none; user-select: none; }
+.agenda-icon.plant-sprite { width: 30px; height: 26px; }
+.hl-icon.plant-sprite { width: 24px; height: 22px; }
+.pi-icon.plant-sprite { width: 26px; height: 24px; }
+.sq-icon.plant-sprite { width: 60cqi; height: 60cqi; }
+.sq-next > .plant-sprite { width: 46cqi; height: 46cqi; }
+.sq-icon.faint.plant-sprite { opacity: 0.35; }
+.seed-icon.plant-sprite { width: 28px; height: 28px; margin-top: 2px; }
+.grid-hint .plant-sprite { font-size: 22px; flex: none; }
+.pm-head .plant-sprite, .pm-item .plant-sprite { width: 22px; height: 22px; flex: none; }
+.af-cell .plant-sprite { width: 82%; height: 82%; image-rendering: pixelated; }
+.af-cell .af-then .plant-sprite { width: 90%; height: 90%; }
+
+/* On-demand plant growing guide: collapsed by default, calm editorial layout when opened. */
+.plant-guide { min-width: 0; }
+.plant-guide > summary { max-width: 100%; }
+.help-tip-pop .plant-guide { margin-top: 8px; }
+.plant-guide-body {
+  margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 6px; min-width: 0;
+}
+.plant-guide-taxon { margin: 0; color: var(--text-secondary); overflow-wrap: anywhere; }
+.plant-guide-taxon em { font-style: italic; color: var(--text-primary); }
+.plant-guide-facts { margin: 0; line-height: 1.4; }
+.plant-guide-dl { margin: 2px 0 0; display: flex; flex-direction: column; gap: 7px; }
+.plant-guide-row { display: flex; flex-direction: column; gap: 1px; }
+.plant-guide-dl dt { font-size: 11px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; color: var(--text-muted); }
+.plant-guide-dl dd { margin: 0; color: var(--text-primary); line-height: 1.45; overflow-wrap: break-word; }
+.plant-guide-ailments { list-style: none; margin: 2px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.plant-guide-ailments li { padding-left: 8px; border-left: 2px solid var(--grid); display: flex; flex-direction: column; gap: 1px; }
+.ailment-head b { font-weight: 600; color: var(--text-primary); }
+.ailment-signs { color: var(--text-secondary); }
+.ailment-fix { color: var(--text-primary); }

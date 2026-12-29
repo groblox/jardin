@@ -3,16 +3,18 @@
 // the beds. Optionally it then plans cool-season crops to follow the summer ones in the same squares.
 // Nothing changes until "Add to plan"; that is one undo step.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useGarden } from '../store.tsx';
+import { useGarden } from '../state/garden.tsx';
 import { api, type ClaudeStatusInfo } from '../api.ts';
-import { PLANTS, PLANT_BY_ID } from '../../core/plants.ts';
-import { applyPlan, bedSunAt, canPlaceAnywhere, emptySquares, followRoom, planFill, springRoom, type FillBed, type FillOptions, type FillPlan, type Role } from '../../core/autofill.ts';
-import { baselineAdvice, buildAdviceRequest, clampHousehold, quantitiesFor, type Advice, type AdviceRequest, type Quantities } from '../../core/advice.ts';
-import { warningLines } from '../../core/bed.ts';
-import { cellsOf } from '../../core/succession.ts';
-import { plantNow, seasonFor } from '../../core/schedule.ts';
-import { addDays, fmtDate } from '../../core/util.ts';
-import type { Bed } from '../../core/types.ts';
+import { PLANTS, PLANT_BY_ID } from '../../core/crops/plants.ts';
+import { applyPlan, canPlaceAnywhere, planFill } from '../../core/planning/autofill/plan.ts';
+import { bedSunAt, emptySquares, type FillBed, type FillOptions, type FillPlan, type Role } from '../../core/planning/autofill/model.ts';
+import { followRoom, springRoom } from '../../core/planning/autofill/shoulders.ts';
+import { baselineAdvice, buildAdviceRequest, clampHousehold, quantitiesFor, type Advice, type AdviceRequest, type Quantities } from '../../core/planning/advice.ts';
+import { warningLines } from '../../core/planning/bed.ts';
+import { cellsOf } from '../../core/planning/occupancy.ts';
+import { plantNow, seasonFor } from '../../core/planning/schedule.ts';
+import { addDays, fmtDate } from '../../core/shared/util.ts';
+import type { Bed } from '../../core/model/types.ts';
 import { NumberInput, Status } from '../components/Field.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { PlantIcon } from '../components/PlantIcon.tsx';

@@ -1,9 +1,14 @@
 import { describe, it, expect } from 'vitest';
-import { scheduleSlot, scheduleNear, canMoveTo, occupancyAt, plantingInterval, rotationIssues, followOns, seasonToShow, squareHistory } from '../src/core/succession.ts';
-import { newBed, sampleGarden, migrateGarden } from '../src/core/defaults.ts';
-import { getPlant } from '../src/core/plants.ts';
-import { bedKc } from '../src/core/water.ts';
-import type { BedPlanting } from '../src/core/types.ts';
+import { scheduleSlot, scheduleNear, canMoveTo } from '../src/core/planning/slots.ts';
+import { occupancyAt, plantingInterval, seasonToShow, squareHistory } from '../src/core/planning/occupancy.ts';
+import { rotationIssues } from '../src/core/planning/rotation.ts';
+import { followOns } from '../src/core/planning/succession.ts';
+import { newBed } from '../src/core/gardenfile/defaults.ts';
+import { sampleGarden } from '../src/core/gardenfile/sample.ts';
+import { migrateGarden } from '../src/core/gardenfile/migrate.ts';
+import { getPlant } from '../src/core/crops/plants.ts';
+import { bedKc } from '../src/core/water/soilwater.ts';
+import type { BedPlanting } from '../src/core/model/types.ts';
 
 const site = sampleGarden(new Date(2025, 0, 10)).site; // last frost 04-15, first frost 10-25
 
@@ -81,7 +86,7 @@ describe('rotation', () => {
   });
 });
 
-import { soilAdvice, phAmendment, targetPh } from '../src/core/soil.ts';
+import { soilAdvice, phAmendment, targetPh } from '../src/core/crops/soil.ts';
 describe('soil', () => {
   it('recommends lime for acidic soil under brassicas', () => {
     const bed = newBed({ soil: 'loam', widthFt: 10, lengthFt: 10, plantings: [{ id: 'c', plantId: 'cabbage', col: 0, row: 0, method: 'transplant', season: 2025 }],

@@ -31,7 +31,7 @@ export function quadkey(lat: number, lon: number, z = 9): string {
   return q;
 }
 
-export async function canopyWindow(lat: number, lon: number, half: number) {
+async function canopyWindow(lat: number, lon: number, half: number) {
   const url = `${BASE}${quadkey(lat, lon)}.tif`;
   const scale = (await range(url, 1049016, 24)).readDoubleLE(0);
   const tie = await range(url, 1049040, 48);

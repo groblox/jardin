@@ -1,16 +1,19 @@
 // Polish pass: crops this version doesn't know, one season per harvest, and damaged garden files.
 import { describe, it, expect } from 'vitest';
-import type { BedPlanting, Garden, JournalEntry } from '../src/core/types.ts';
-import { defaultIrrigation, gardenProblem, migrateGarden, newBed, sampleGarden } from '../src/core/defaults.ts';
-import { bedSummary, bedWarnings, plantingsOutside } from '../src/core/bed.ts';
-import { occupancyAt, plantingInterval, squareHistory } from '../src/core/succession.ts';
-import { gardenTasks } from '../src/core/tasks.ts';
-import { seasonYields } from '../src/core/journal.ts';
-import { getPlantGuide } from '../src/core/plantguide.ts';
-import { periodDates } from '../src/core/shade.ts';
-import { parseBackup } from '../src/core/fullbackup.ts';
-import { isValveEntity } from '../src/core/water.ts';
-import { parseIso } from '../src/core/util.ts';
+import type { BedPlanting, Garden, JournalEntry } from '../src/core/model/types.ts';
+import { defaultIrrigation, newBed } from '../src/core/gardenfile/defaults.ts';
+import { gardenProblem } from '../src/core/gardenfile/problems.ts';
+import { migrateGarden } from '../src/core/gardenfile/migrate.ts';
+import { sampleGarden } from '../src/core/gardenfile/sample.ts';
+import { bedSummary, bedWarnings, plantingsOutside } from '../src/core/planning/bed.ts';
+import { occupancyAt, plantingInterval, squareHistory } from '../src/core/planning/occupancy.ts';
+import { gardenTasks } from '../src/core/planning/tasks.ts';
+import { seasonYields } from '../src/core/planning/journal.ts';
+import { getPlantGuide } from '../src/core/crops/plantguides.ts';
+import { periodDates } from '../src/core/sun/samples.ts';
+import { parseBackup } from '../src/core/gardenfile/fullbackup.ts';
+import { isValveEntity } from '../src/core/water/valves.ts';
+import { parseIso } from '../src/core/shared/util.ts';
 
 const TODAY = parseIso('2026-12-21');
 
@@ -30,7 +33,8 @@ describe('a crop this version does not know', () => {
 
   it('is left out of squares, checks, totals and tasks, and kept in the garden', () => {
     expect(squareHistory(bed, garden.site, 0, 0)).toEqual([]);
-    expect(bedWarnings(bed, garden.site)).toEqual([]);
+    // The bed check only names it.
+    expect(bedWarnings(bed, garden.site)).toEqual([expect.objectContaining({ level: 'info', message: expect.stringContaining('dragonfruit') })]);
     expect(plantingsOutside({ ...bed, plantings: [{ ...odd, col: 9 }] })).toEqual([]);
     expect(bedSummary(bed, garden.site, 2027, TODAY).counts.size).toBe(0);
     expect(() => gardenTasks({ ...garden, beds: [bed] }, 2027)).not.toThrow();

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { SERVER_FEATURES, missingServerFeatures } from '../src/core/serverFeatures.ts';
+import { SERVER_FEATURES, missingServerFeatures } from '../src/core/shared/serverFeatures.ts';
 
 describe('server ↔ page version check', () => {
   const all = Object.keys(SERVER_FEATURES);

@@ -1,12 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { GerminationTest, SeedPacket } from '../../core/types.ts';
-import { useGarden } from '../store.tsx';
-import {
-  GERM_REPLACE_BELOW, GERM_TEST_MONTHS, NEED_LABEL, SEED_LIFE_YEARS, currentTest, germinationError, germinationLabel, loggedTest,
-  packetCondition, packetsToReplace, seedNeeds, shoppingListText, sowingAsOf, type SeedNeed,
-} from '../../core/seeds.ts';
-import { PLANTS, PLANT_BY_ID } from '../../core/plants.ts';
-import { fmtDate, isoDate, uid } from '../../core/util.ts';
+import type { GerminationTest, SeedPacket } from '../../core/model/types.ts';
+import { useGarden } from '../state/garden.tsx';
+import { GERM_REPLACE_BELOW, GERM_TEST_MONTHS, NEED_LABEL, SEED_LIFE_YEARS, currentTest, germinationError, germinationLabel, loggedTest, packetCondition, packetsToReplace, seedNeeds, shoppingListText, sowingAsOf, type SeedNeed } from '../../core/planning/seeds.ts';
+import { PLANTS, PLANT_BY_ID } from '../../core/crops/plants.ts';
+import { fmtDate, isoDate, uid } from '../../core/shared/util.ts';
 import { Field, NumberInput, Status } from '../components/Field.tsx';
 import { PlanSection } from '../components/Page.tsx';
 import { PlantIcon } from '../components/PlantIcon.tsx';

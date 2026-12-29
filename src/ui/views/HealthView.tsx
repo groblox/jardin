@@ -1,9 +1,12 @@
 import { useMemo, useState } from 'react';
-import { useGarden } from '../store.tsx';
-import { diseaseRisks, pestRisks, plannedHealth, wetnessByDay, PESTS, RISK_ORDER, type RiskItem, type SeasonHealthGuide } from '../../core/health.ts';
-import { seasonOfDate } from '../../core/succession.ts';
-import { PLANT_BY_ID } from '../../core/plants.ts';
-import { addDays, fmtDate, isoDate, parseIso, uid } from '../../core/util.ts';
+import { useGarden } from '../state/garden.tsx';
+import { diseaseRisks, wetnessByDay } from '../../core/care/diseases.ts';
+import { pestRisks, PESTS } from '../../core/care/pests.ts';
+import { plannedHealth, type SeasonHealthGuide } from '../../core/care/outlook.ts';
+import { RISK_ORDER, type RiskItem } from '../../core/care/risk.ts';
+import { seasonOfDate } from '../../core/planning/occupancy.ts';
+import { PLANT_BY_ID } from '../../core/crops/plants.ts';
+import { addDays, fmtDate, isoDate, parseIso, uid } from '../../core/shared/util.ts';
 import { useMediaQuery } from '../hooks.ts';
 import { Chart } from '../components/Chart.tsx';
 import { Status } from '../components/Field.tsx';

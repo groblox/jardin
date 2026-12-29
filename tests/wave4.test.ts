@@ -1,13 +1,14 @@
 // Wave 4: the timeline's date range (3.4), the task list as a calendar file (3.6), and map label layout (4.1).
 import { describe, it, expect } from 'vitest';
-import { ganttRange } from '../src/core/timeline.ts';
-import { icsCalendar, taskEvents } from '../src/core/ics.ts';
-import { placeLabels } from '../src/core/labels.ts';
-import { gardenTasks } from '../src/core/tasks.ts';
-import { seasonFor } from '../src/core/schedule.ts';
-import { newBed, sampleGarden } from '../src/core/defaults.ts';
-import { addDays, isoDate } from '../src/core/util.ts';
-import type { BedPlanting, Garden } from '../src/core/types.ts';
+import { ganttRange } from '../src/core/planning/timeline.ts';
+import { icsCalendar, taskEvents } from '../src/core/planning/ics.ts';
+import { placeLabels } from '../src/core/site/labels.ts';
+import { gardenTasks } from '../src/core/planning/tasks.ts';
+import { seasonFor } from '../src/core/planning/schedule.ts';
+import { newBed } from '../src/core/gardenfile/defaults.ts';
+import { sampleGarden } from '../src/core/gardenfile/sample.ts';
+import { addDays, isoDate } from '../src/core/shared/util.ts';
+import type { BedPlanting, Garden } from '../src/core/model/types.ts';
 
 const base = sampleGarden(new Date(2026, 10, 9));
 const site = { ...base.site, lastFrost: '03-16', firstFrost: '11-23' };

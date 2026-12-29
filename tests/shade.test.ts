@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { computeSunMap, pointDay, horizonProfile, leafOn } from '../src/core/shade.ts';
-import { findBestPlacements, sampleMap } from '../src/core/placement.ts';
-import type { Site } from '../src/core/types.ts';
+import { computeSunMap } from '../src/core/sun/sunmap.ts';
+import { pointDay, horizonProfile } from '../src/core/sun/spot.ts';
+import { leafOn } from '../src/core/sun/transmission.ts';
+import { findBestPlacements, sampleMap } from '../src/core/sun/placement.ts';
+import type { Site } from '../src/core/model/types.ts';
 
 const base: Site = {
   name: 't', lat: 40, lon: -75, widthFt: 60, depthFt: 60, northDeg: 0, lastFrost: '04-15', firstFrost: '10-20', obstacles: [],

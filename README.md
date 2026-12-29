@@ -52,6 +52,7 @@ Out of season, Today still has something to show: a strip with days to the typic
 
 **Site & sun**
 - Draw your property: buildings (prisms), trees (ellipsoid crowns, deciduous or evergreen), fences and hedges, each with a real height. You can **trace over an aerial photo**: the measure tool sets its scale from any known length.
+- **See it in 3D**: the lot with its houses, trees, fences and beds, from an angle you can turn, from above, or standing at a bed. Drag the time or the date and the shadows follow; they come from the same model as the numbers. Without 3D graphics the flat map does everything.
 - NOAA sun positions. Every square foot is ray-cast against every obstacle, giving heatmaps of **direct-sun hours** or **clear-sky DLI** for the growing season, solstices, equinox, year or any date. Deciduous trees are leafless outside the frost-free season.
 - **Shadows at time** (scrub date and time). **Inspect sun** at any spot: sun-path diagram with the obstruction skyline, a sun/shade strip through the day, and monthly sun vs. daylight.
 - **Find the sunniest spot** for a new bed of any size.
@@ -88,7 +89,7 @@ Out of season, Today still has something to show: a strip with days to the typic
 
 ## Running it
 
-Requires Node.js ≥ 22.18. The server runs TypeScript directly and has no runtime dependencies.
+Requires Node.js ≥ 22.18. The server runs TypeScript directly and has one runtime dependency (`laz-perf`, to read laser scans).
 
 ```bash
 npm install
@@ -101,11 +102,12 @@ Development (two terminals):
 ```bash
 npm run dev:server   # API on :8787, restarts on change
 npm run dev          # Vite UI on :5173, proxies /api
-npm test             # core model tests (vitest)
+npm test             # the specs (rules and server) and the unit tests
+npm run test:browser # the specs that need the page: after npm run build, with Chrome installed
 npm run typecheck
 ```
 
-**Checks.** A change has to pass CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) on every pull request and push to `main`: `npm ci`, `npm run typecheck`, the tests and `npm run build`, on Node 22.18. It needs no secrets, Home Assistant or Claude sign-in. The tests run in two steps, the ones that start real servers (`tests/server-*.test.ts`) one file at a time:
+**Checks.** A change has to pass CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) on every pull request and push to `main`: `npm ci`, `npm run typecheck`, the tests, `npm run build` and the browser specs, on Node 22.18. It needs no secrets, Home Assistant or Claude sign-in. The tests run in two steps, the ones that start real servers (`tests/server-*.test.ts`) one file at a time:
 
 ```bash
 npm test -- --exclude "tests/server-*.test.ts"
@@ -132,7 +134,7 @@ Auto-fill asks Claude two things: how many plants of each crop you picked are wo
 
 ### Who can reach the server
 
-- **By default the server listens on this computer only** (`127.0.0.1`) and answers only requests addressed to `localhost`, so other devices on your network, and web pages that try DNS tricks, can't reach it.
+- **By default the server listens on this computer only** (`127.0.0.1`), so other devices on your network can't reach it.
 - **To use it from a phone or another PC**, set both `HOST=0.0.0.0` and `JARDIN_TOKEN=<a long random string>` before starting it. Every API call then needs the token: the page asks for it once (Sign in) and remembers it in a cookie; scripts can send `Authorization: Bearer <token>`. The token travels in clear text over plain http, which is fine on a home network but not across the internet (put it behind HTTPS for that). Starting with `HOST` set and no token prints a warning.
 - **One server per data folder.** The server takes `data/server.lock` (pid and port); a second server on the same folder refuses to start and names the first. A leftover lock from a crash never blocks a start. (Servers older than this check don't take the lock, so stop an old one before starting a new one on the same folder.)
 - The Docker image and the Home Assistant add-on set `HOST=0.0.0.0` themselves (they need it for port mapping and ingress). For a Docker container reachable from your network, also pass `-e JARDIN_TOKEN=…`. The add-on is protected by Home Assistant's own sign-in.
@@ -145,33 +147,27 @@ Auto-fill asks Claude two things: how many plants of each crop you picked are wo
 
 Valves may be `switch.*`, `valve.*` or `input_boolean.*`.
 
-## Layout
+## How it is built
+
+**[specs/](specs/README.md)** says what Jardin does, as scenarios in Gherkin. They are also its tests.
+**[docs/architecture.md](docs/architecture.md)** says how it is put together, and which code and tests belong to which spec.
 
 ```
-src/core/      pure, tested domain logic shared by UI and server
-  solar.ts       sun position, sunrise/sunset, clear-sky irradiance
-  shade.ts       3D shadow casting, sun-hour/DLI maps, skyline, point analysis
-  placement.ts   best-bed-position search (summed-area tables)
-  autofill.ts    automatic placement: where each crop goes (sun, shade side, companions, rotation, windows)
-  advice.ts      what to grow and how many: the Claude request/prompt/answer checks and the built-in estimate
-  plants.ts      crop library (spacing, sun, timing, Kc, pH, feeder class, yield, companions)
-  succession.ts  planting intervals, date-aware occupancy, slot scheduling, rotation, follow-ons
-  bed.ts         companion/sun/height/rotation checks
-  tasks.ts       season task list (seed starting → prep → sow → side-dress → harvest)
-  soil.ts        pH fit, lime/sulfur calculator, nutrient & compost advice
-  health.ts      degree-day pest models; Hutton, TOMCAST, mildew, blossom-drop risk
-  today.ts       ranked daily agenda (UI + notification digest)
-  journal.ts     harvest totals vs. expected yields
-  water.ts       FAO-56 water balance, canopy cover, crop-specific refill points, sensors
-  growth.ts      thermal-time development & weather risk alerts
-  schedule.ts    frost-date seasons, planting timelines, "plant now"
-  simulate.ts    whole-season replay against historical weather
-  weather.ts     Open-Meteo forecast (daily + hourly), archive, year-to-date, frost dates
-src/ui/        React UI (canvas map, SVG charts); sun maps computed in a Web Worker
-server/        node:http API, JSON storage, Home Assistant client, irrigation controller,
-               daily digest/frost notifications, HA sensor publishing, Claude (the `claude` CLI)
+specs/         what Jardin does, scenario by scenario
+src/core/      the rules, as plain functions the page and the server share: site, weather, crops, sun, water,
+               planning, scene (3D), care, today, gardenfile
+src/ui/        the page (React): state/, views/ (one folder per page), scene3d/ (Three.js), components/, styles/
+server/        node:http API: http/, routes/, storage/, integrations/, irrigation/, agenda/
+tests/         specs/ (what each sentence of the specs means), unit tests, and a made-up outside world in support/
+scripts/       a stand-in Home Assistant, made-up weather, and a check of a garden file
 jardin/        Home Assistant add-on
 ```
+
+Changing something? Change or add the scenario first, then the code. `npm test` also checks that the layers only
+depend inwards, that no file grows past 500 lines, and that nothing private is about to be published.
+
+Not sure a garden file from an older version will open? `node scripts/check-garden.ts data/garden.json` says what is
+in it and whether anything would be lost. It only reads.
 
 ## Model notes and limits
 

@@ -7,9 +7,10 @@ import { createServer } from 'node:net';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Garden, SkyPhoto } from '../src/core/types.ts';
-import { migrateGarden, sampleGarden } from '../src/core/defaults.ts';
-import { MAX_REQUEST_BYTES, buildFullBackup, exportableGarden, keepNotify, parseBackup, uploadPhotos } from '../src/core/fullbackup.ts';
+import type { Garden, SkyPhoto } from '../src/core/model/types.ts';
+import { migrateGarden } from '../src/core/gardenfile/migrate.ts';
+import { sampleGarden } from '../src/core/gardenfile/sample.ts';
+import { MAX_REQUEST_BYTES, buildFullBackup, exportableGarden, keepNotify, parseBackup, uploadPhotos } from '../src/core/gardenfile/fullbackup.ts';
 import { api } from '../src/ui/api.ts';
 
 // Stand-ins for credentials and private addresses: none of these may appear in a backup file.

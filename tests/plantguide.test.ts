@@ -3,17 +3,9 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, it, expect } from 'vitest';
-import { PLANTS, PLANT_BY_ID, getPlant, type PlantType } from '../src/core/plants.ts';
-import {
-  PLANT_GUIDES,
-  getPlantGuide,
-  plantGuideFacts,
-  plantNames,
-  rotationYearsFor,
-  sowingBasics,
-  type PlantAilment,
-  type PlantGuide,
-} from '../src/core/plantguide.ts';
+import { PLANTS, PLANT_BY_ID, getPlant, type PlantType } from '../src/core/crops/plants.ts';
+import { PLANT_GUIDES, getPlantGuide, type PlantAilment, type PlantGuide } from '../src/core/crops/plantguides.ts';
+import { plantGuideFacts, plantNames, rotationYearsFor, sowingBasics } from '../src/core/planning/plantguide.ts';
 import { PlantGuideDisclosure } from '../src/ui/components/PlantGuide.tsx';
 
 const TEXT_FIELDS: (Exclude<keyof PlantGuide, 'ailments'>)[] = ['botanical', 'familyCommon', 'planting', 'care', 'harvest'];

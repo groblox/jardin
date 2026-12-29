@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { buildAgenda, agendaDigest } from '../src/core/today.ts';
-import { newBed, sampleGarden } from '../src/core/defaults.ts';
-import type { DailyWeather, WeatherBundle } from '../src/core/types.ts';
-import { addDays, isoDate } from '../src/core/util.ts';
+import { buildAgenda, agendaDigest } from '../src/core/today/today.ts';
+import { newBed } from '../src/core/gardenfile/defaults.ts';
+import { sampleGarden } from '../src/core/gardenfile/sample.ts';
+import type { DailyWeather, WeatherBundle } from '../src/core/model/types.ts';
+import { addDays, isoDate } from '../src/core/shared/util.ts';
 
 function weather(today: string, f: (i: number) => Partial<DailyWeather>): WeatherBundle {
   const start = addDays(new Date(today + 'T12:00:00'), -30);

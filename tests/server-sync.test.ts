@@ -6,8 +6,8 @@ import { request } from 'node:http';
 import { mkdtempSync, mkdirSync, writeFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Garden } from '../src/core/types.ts';
-import { missingServerFeatures } from '../src/core/serverFeatures.ts';
+import type { Garden } from '../src/core/model/types.ts';
+import { missingServerFeatures } from '../src/core/shared/serverFeatures.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'jardin-sync-'));
 const port = 18000 + Math.floor(Math.random() * 2000);

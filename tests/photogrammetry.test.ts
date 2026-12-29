@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { heightAt, heightFromShadow, homography, applyH, mapToPhoto, photoToGround, solveCamera, type GroundPair, type Vec2 } from '../src/core/photogrammetry.ts';
+import { heightAt, homography, applyH, mapToPhoto, photoToGround, solveCamera, type GroundPair, type Vec2 } from '../src/core/site/photogrammetry.ts';
 
 /**
  * A synthetic camera looking at the yard: positioned at (camX, camY) map feet, camH ft up,
@@ -118,8 +118,3 @@ describe('camera from a ground homography', () => {
   });
 });
 
-describe('shadow ratio', () => {
-  it('scales by shadow length', () => {
-    expect(heightFromShadow(6, 9, 45)).toBe(30);
-  });
-});

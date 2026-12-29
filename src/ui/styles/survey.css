@@ -1,0 +1,43 @@
+/* Measuring: map survey, laser scan, sky photos, heights from photos. */
+/* Survey my yard */
+.survey-list { list-style: none; padding: 0; margin: 0; max-height: 340px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.survey-list li { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: center; justify-content: flex-end; padding: 4px; border-radius: 6px; }
+.survey-list li > label { flex: 1 1 170px; align-items: flex-start; }
+.survey-list li.focus { background: var(--accent-soft); }
+.survey-list select { max-width: 112px; }
+
+/* Photo height measurement */
+.photo-measure .photo-wrap { width: 100%; margin-top: 8px; }
+.photo-measure canvas { display: block; border-radius: 8px; }
+.hint-bar { background: var(--accent-soft); border-radius: 8px; padding: 6px 10px; }
+.draft-ink { color: var(--series-1); }
+.lidar-callout > * + * { margin-top: 8px; }
+.lidar-callout p { margin: 0; }
+.table.compact-cmp { font-size: 13px; }
+.table.compact-cmp td, .table.compact-cmp th { padding: 4px 6px; }
+.sky-photos > * + * { margin-top: 8px; }
+.sky-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.sky-row { display: flex; gap: 10px; align-items: center; width: 100%; text-align: left; padding: 6px; }
+.sky-row img { width: 96px; height: 48px; object-fit: cover; border-radius: 6px; flex: none; background: var(--surface-2); }
+.sky-modal { position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, 0.55); display: grid; place-items: start center; overflow-y: auto; padding: 24px 12px; }
+.sky-sheet { background: var(--surface-1); border-radius: 14px; width: min(1100px, 100%); padding: 16px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35); }
+.sky-sheet > * + * { margin-top: 10px; }
+.sky-canvas-box { width: 100%; }
+.sky-canvas-box canvas { display: block; border-radius: 8px; }
+.sky-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--text-secondary); }
+.sky-grid { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 16px; }
+.sky-grid section > * + * { margin-top: 6px; }
+.sky-grid h4 { margin: 0; }
+.sky-big { font-size: 15px; margin: 0; }
+.sky-big b { font-size: 22px; }
+.sky-months { display: grid; grid-template-columns: repeat(12, 1fr); gap: 3px; height: 70px; align-items: end; }
+.sky-months > div { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; }
+.sky-months span { display: block; width: 100%; background: var(--series-2); border-radius: 3px 3px 0 0; min-height: 1px; }
+.sky-months i { font-style: normal; font-size: 10px; color: var(--text-muted); }
+.sky-actions { justify-content: space-between; }
+@media (max-width: 900px) {
+  .sky-modal { padding: 0; place-items: stretch; }
+  .sky-sheet { border-radius: 0; min-height: 100%; padding-bottom: calc(80px + env(safe-area-inset-bottom)); }
+  .sky-grid { grid-template-columns: 1fr; } }
+.lidar-callout.compact > * + * { margin-top: 6px; }
+.lidar-callout.compact .sub-details > summary { color: var(--accent); }

@@ -2,10 +2,10 @@
 // summary (5.2), and sun-map recomputes that ignore sky photos (4.4).
 import { describe, it, expect } from 'vitest';
 import { clampedNumber } from '../src/ui/components/Field.tsx';
-import { autoSummary, autoWateringBlocker } from '../src/core/water.ts';
-import { sunInputsKey } from '../src/core/shade.ts';
-import { sampleGarden } from '../src/core/defaults.ts';
-import type { BedIrrigation, SkyPhoto } from '../src/core/types.ts';
+import { autoSummary, autoWateringBlocker } from '../src/core/water/valves.ts';
+import { sunInputsKey } from '../src/core/sun/sunmap.ts';
+import { sampleGarden } from '../src/core/gardenfile/sample.ts';
+import type { BedIrrigation, SkyPhoto } from '../src/core/model/types.ts';
 
 describe('clampedNumber (every NumberInput commits through it)', () => {
   it('clamps to the limits', () => {

@@ -1,13 +1,17 @@
 // Wave 3: sowings as a group (3.7), a square's season sequence (3.10), copying a season's plan forward (3.1),
 // and counts set by hand for suggested and fall crops in Auto-fill (3.8).
 import { describe, it, expect } from 'vitest';
-import { copySeasonPlan, plantingInterval, rotationIssues, sowingOf, squareSequence } from '../src/core/succession.ts';
-import { planFill, type FillBed, type FillOptions } from '../src/core/autofill.ts';
-import { newBed, sampleGarden } from '../src/core/defaults.ts';
-import type { Bed, BedPlanting } from '../src/core/types.ts';
+import { copySeasonPlan } from '../src/core/planning/succession.ts';
+import { plantingInterval, sowingOf, squareSequence } from '../src/core/planning/occupancy.ts';
+import { rotationIssues } from '../src/core/planning/rotation.ts';
+import { planFill } from '../src/core/planning/autofill/plan.ts';
+import { type FillBed, type FillOptions } from '../src/core/planning/autofill/model.ts';
+import { newBed } from '../src/core/gardenfile/defaults.ts';
+import { sampleGarden } from '../src/core/gardenfile/sample.ts';
+import type { Bed, BedPlanting } from '../src/core/model/types.ts';
 
 // Last frost Mar 16, first frost Nov 23; planning 2027 from Nov 2026.
-const site = { ...sampleGarden(new Date(2026, 10, 9)).site, lastFrost: '03-16', firstFrost: '11-23', northDeg: 0, lat: 33.4 };
+const site = { ...sampleGarden(new Date(2026, 10, 9)).site, lastFrost: '03-16', firstFrost: '11-23', northDeg: 0, lat: 35.8 };
 const pl = (id: string, plantId: string, col: number, row: number, over: Partial<BedPlanting> = {}): BedPlanting => ({ id, plantId, col, row, season: 2027, method: 'direct', plannedOn: '2027-04-01', ...over });
 const bedOf = (plantings: BedPlanting[], over: Partial<Bed> = {}): Bed => newBed({ widthFt: 4, lengthFt: 8, plantings, ...over });
 const ids = () => {

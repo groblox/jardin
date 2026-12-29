@@ -1,9 +1,9 @@
 // Linked Home Assistant sensors: polling their values, the Today card, and the Settings manager.
 import { useEffect, useState } from 'react';
-import type { Garden, LinkedSensor } from '../core/types.ts';
-import { DEFAULT_PROBE_DRY_BELOW, agoWords, freshValues, groupSensorEntities, isDry, probeDryBelow, sensorEntityIds, sensorProblem, setDryBelow, setProbeDryBelow, type EntityReading, type SensorProblem } from '../core/sensors.ts';
-import { discoverSoilProbes, plantingProbeIds, probeHolders, type SoilProbe } from '../core/soilprobes.ts';
-import { useGarden } from './store.tsx';
+import type { Garden, LinkedSensor } from '../core/model/types.ts';
+import { DEFAULT_PROBE_DRY_BELOW, agoWords, freshValues, groupSensorEntities, isDry, probeDryBelow, sensorEntityIds, sensorProblem, setDryBelow, setProbeDryBelow, type EntityReading, type SensorProblem } from '../core/water/sensors.ts';
+import { discoverSoilProbes, plantingProbeIds, probeHolders, type SoilProbe } from '../core/water/soilprobes.ts';
+import { useGarden } from './state/garden.tsx';
 import { api, type HaEntityLite } from './api.ts';
 import { NumberInput, Status } from './components/Field.tsx';
 import { StatusCard } from './components/StatusCard.tsx';
@@ -68,7 +68,7 @@ function whenText(iso: string | undefined, now = Date.now()): string {
 }
 
 /** What to tell the user about one entity's trouble ("No reading since 2:10 pm"). */
-export function problemText(label: string, p: SensorProblem, now = Date.now()): string {
+function problemText(label: string, p: SensorProblem, now = Date.now()): string {
   if (p.kind === 'missing') return `${label}: not found in Home Assistant`;
   if (p.kind === 'unavailable') return p.since ? `${label}: no reading since ${whenText(p.since, now)}` : `${label}: no reading`;
   return `${label}: last reading ${agoWords(p.hours)} ago (${whenText(p.since, now)})`;
@@ -122,72 +122,6 @@ export function describeLinkedSensor(
     humidityStale: stale(s.humidity),
     problems: rawProblems.map((x) => ({ id: x.id, label: x.label, kind: x.p.kind, text: problemText(x.label, x.p, now) })),
   };
-}
-
-/** Today: one compact row per linked device. */
-export function SensorCard({ values, error, loaded }: { values: Record<string, SensorReading>; error: string | null; loaded: boolean }) {
-  const { garden, setTab } = useGarden();
-  const sensors = garden.sensors ?? [];
-  if (!sensors.length) return null;
-  const soil = sensors.filter((s) => s.moisture);
-  const air = sensors.filter((s) => !s.moisture);
-  const now = Date.now();
-  const holders = probeHolders(garden);
-  // Only judge readings once Home Assistant has answered (otherwise everything would look "missing").
-  const judge = loaded && !error;
-  const noReadings = !!error && sensorEntityIds(sensors).every((id) => values[id]?.value == null);
-  const row = (s: LinkedSensor) => {
-    const m = s.moisture ? values[s.moisture] : undefined;
-    const problems = judge
-      ? KINDS.flatMap(([k, label]) => {
-          const id = s[k];
-          const p = id ? sensorProblem(values[id], now) : null;
-          return id && p ? [{ id, label, p }] : [];
-        })
-      : [];
-    const bad = (id?: string) => problems.some((x) => x.id === id && x.p.kind !== 'stale');
-    const stale = (id?: string) => problems.some((x) => x.id === id && x.p.kind === 'stale');
-    // A stale or missing reading is not a live one: don't show it as news, and don't call the soil dry from it.
-    // The same level the alerts use: the one set, or the default while the probe is in a planting.
-    const level = s.moisture ? (holders.get(s.moisture)?.live ? probeDryBelow(garden, s.moisture) : setDryBelow(garden, s.moisture)) : undefined;
-    const dry = !bad(s.moisture) && !stale(s.moisture) && m?.value != null && level != null && isDry(m.value, level);
-    const val = (id: string | undefined, text: string) => (bad(id) ? null : <span className={stale(id) ? 'sn-stale' : undefined}>{text}</span>);
-    return (
-      <li key={s.id} className={dry ? 'dry' : ''}>
-        <span className="sn-name">{s.name}</span>
-        <span className="sn-vals tabular">
-          {s.moisture && val(s.moisture, `💧 ${fmt(m)}`)}
-          {s.temperature && val(s.temperature, fmt(values[s.temperature]))}
-          {s.humidity && val(s.humidity, `${fmt(values[s.humidity])} RH`)}
-        </span>
-        {problems.length > 0 && (
-          <span className="sn-problem small">
-            {problems.map((x) => <span key={x.id} className="block">{problemText(x.label, x.p, now)}</span>)}
-            <button className="link small" onClick={() => setTab('settings')}>Check in Settings</button>
-          </span>
-        )}
-      </li>
-    );
-  };
-  return (
-    <section className="card sensor-card">
-      <div className="card-head">
-        <h3>Sensors</h3>
-        <button className="link small" onClick={() => setTab('settings')}>Manage</button>
-      </div>
-      {error && <Status tone="warning">Couldn’t read Home Assistant: {error}</Status>}
-      {!loaded && <p className="muted small">Reading Home Assistant…</p>}
-      {noReadings ? (
-        // Home Assistant is unreachable and nothing has come in: a list of "— —" rows only repeats that.
-        <p className="muted small">{sensors.length} linked sensor{sensors.length > 1 ? 's' : ''} will show here once Home Assistant answers.</p>
-      ) : (
-        <>
-          {soil.length > 0 && <><h4 className="sn-group">Soil</h4><ul className="sensor-list">{soil.map(row)}</ul></>}
-          {air.length > 0 && <><h4 className="sn-group">Air</h4><ul className="sensor-list">{air.map(row)}</ul></>}
-        </>
-      )}
-    </section>
-  );
 }
 
 /** The one "dry below" level of a soil-moisture entity; empty = not set, 0 = alerts off. */

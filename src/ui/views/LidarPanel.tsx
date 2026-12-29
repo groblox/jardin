@@ -1,17 +1,19 @@
 // Trees & buildings step: fetch a USGS LiDAR scan, choose it as the shade source, compare with traced shapes.
 import { useEffect, useState } from 'react';
-import { useGarden } from '../store.tsx';
+import { useGarden } from '../state/garden.tsx';
 import { api } from '../api.ts';
-import { FT_PER_M, mapToLatLon } from '../../core/geo.ts';
-import { computeSunMap, growingSeasonDates, pointInPolygon } from '../../core/shade.ts';
-import { lotPolygon } from '../../core/lot.ts';
-import type { Site } from '../../core/types.ts';
-import { fmtDate } from '../../core/util.ts';
+import { FT_PER_M, mapToLatLon } from '../../core/site/geo.ts';
+import { computeSunMap } from '../../core/sun/sunmap.ts';
+import { growingSeasonDates } from '../../core/sun/samples.ts';
+import { pointInPolygon } from '../../core/shared/polygon.ts';
+import { lotPolygon } from '../../core/site/lot.ts';
+import type { ShadeSite } from '../../core/sun/transmission.ts';
+import { fmtDate } from '../../core/shared/util.ts';
 import { Status } from '../components/Field.tsx';
 
 const MONTH_LEAFLESS = new Set([10, 11, 0, 1, 2, 3]); // Nov–Apr (northern hemisphere)
 
-function yardStats(site: Site) {
+function yardStats(site: ShadeSite) {
   const dates = growingSeasonDates(site, new Date().getFullYear(), 4);
   const m = computeSunMap(site, dates, { cellFt: 3, stepMin: 30 });
   const lot = lotPolygon(site);
@@ -29,7 +31,7 @@ function yardStats(site: Site) {
 
 /** `compact`: when the scan is in use, show a status line and the switch, with the details folded away. */
 export function LidarPanel({ overlay, setOverlay, compact }: { overlay: boolean; setOverlay: (v: boolean) => void; compact?: boolean }) {
-  const { garden, update, server, lidar } = useGarden();
+  const { garden, update, server, lidar, shadeSite } = useGarden();
   const site = garden.site;
   const ref = site.lidar;
   const on = site.shadeSource === 'lidar' && !!ref;
@@ -41,7 +43,7 @@ export function LidarPanel({ overlay, setOverlay, compact }: { overlay: boolean;
   const cmpKey = JSON.stringify([site.obstacles, site.boundary, site.geo, site.northDeg, !!lidar.hf]);
   useEffect(() => {
     if (!lidar.hf || !ref) return setCmp(null);
-    const t = setTimeout(() => setCmp({ traced: yardStats({ ...site, shadeSource: 'traced' }), scan: yardStats({ ...site, shadeSource: 'lidar' }) }), 50);
+    const t = setTimeout(() => setCmp({ traced: yardStats({ ...shadeSite, shadeSource: 'traced' }), scan: yardStats({ ...shadeSite, shadeSource: 'lidar' }) }), 50);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cmpKey]);

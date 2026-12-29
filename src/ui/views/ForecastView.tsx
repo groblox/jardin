@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
-import { useGarden } from '../store.tsx';
-import { WEATHER_CODES } from '../../core/weather.ts';
-import { gdd, simulateGrowth } from '../../core/growth.ts';
-import { daySamples, pointDay } from '../../core/shade.ts';
-import { cToF, fmtDate, mmToIn, parseIso } from '../../core/util.ts';
+import { useGarden } from '../state/garden.tsx';
+import { WEATHER_CODES } from '../../core/weather/weather.ts';
+import { gdd, simulateGrowth } from '../../core/crops/growth.ts';
+import { daySamples } from '../../core/sun/samples.ts';
+import { pointDay } from '../../core/sun/spot.ts';
+import { cToF, fmtDate, mmToIn, parseIso } from '../../core/shared/util.ts';
 import { useMediaQuery } from '../hooks.ts';
 import { Chart } from '../components/Chart.tsx';
 import { Status } from '../components/Field.tsx';
@@ -15,8 +16,7 @@ import { PlantIcon } from '../components/PlantIcon.tsx';
 const WEEK = 7;
 
 export function ForecastView() {
-  const { garden, weather, weatherError, refreshWeather } = useGarden();
-  const site = garden.site;
+  const { garden, weather, weatherError, refreshWeather, shadeSite: site } = useGarden();
   const isCompact = useMediaQuery('(max-width: 700px)');
 
   const forecast = useMemo(() => (weather ? weather.daily.filter((d) => d.date >= weather.today) : []), [weather]);

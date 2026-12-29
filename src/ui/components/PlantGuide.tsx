@@ -1,5 +1,6 @@
-import type { PlantType } from '../../core/plants.ts';
-import { getPlantGuide, plantGuideFacts, plantNames, rotationYearsFor, sowingBasics } from '../../core/plantguide.ts';
+import type { PlantType } from '../../core/crops/plants.ts';
+import { getPlantGuide } from '../../core/crops/plantguides.ts';
+import { plantGuideFacts, plantNames, rotationYearsFor, sowingBasics } from '../../core/planning/plantguide.ts';
 
 export interface PlantGuideProps {
   plant?: PlantType | null;

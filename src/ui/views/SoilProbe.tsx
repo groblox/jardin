@@ -1,8 +1,8 @@
 // A soil probe (#1, #2, …) on a planting: the badge on a bed square and the picker in the planting's panel.
-import type { Bed, BedPlanting, Garden } from '../../core/types.ts';
-import { PLANT_BY_ID } from '../../core/plants.ts';
-import { assignPlantingSoilSensor, probeHolders, probeLabel, type SoilProbe } from '../../core/soilprobes.ts';
-import { useGarden } from '../store.tsx';
+import type { Bed, BedPlanting, Garden } from '../../core/model/types.ts';
+import { PLANT_BY_ID } from '../../core/crops/plants.ts';
+import { assignPlantingSoilSensor, probeHolders, probeLabel, type SoilProbe } from '../../core/water/soilprobes.ts';
+import { useGarden } from '../state/garden.tsx';
 import { probeState, type ProbeState } from '../sensors.tsx';
 import { Field, Status } from '../components/Field.tsx';
 

@@ -1,12 +1,14 @@
 // Numbered soil probes (#1–#8): finding them in Home Assistant, putting one in a planting, and the dry alert.
 import { describe, it, expect } from 'vitest';
-import { assignPlantingSoilSensor, discoverSoilProbes, isSoilMoistureEntity, plantingProbeAlerts, plantingProbeIds, probeDryBelow, probeHolders, probeLabel, probeNumberFrom, type ProbeEntity } from '../src/core/soilprobes.ts';
-import { buildAgenda } from '../src/core/today.ts';
-import { freshValues, setProbeDryBelow, type EntityReading } from '../src/core/sensors.ts';
-import { migrateGarden, newBed, sampleGarden } from '../src/core/defaults.ts';
-import { copySeasonPlan } from '../src/core/succession.ts';
-import type { DailyWeather, Garden, WeatherBundle } from '../src/core/types.ts';
-import { addDays, isoDate } from '../src/core/util.ts';
+import { assignPlantingSoilSensor, discoverSoilProbes, isSoilMoistureEntity, plantingProbeAlerts, plantingProbeIds, probeDryBelow, probeHolders, probeLabel, probeNumberFrom, type ProbeEntity } from '../src/core/water/soilprobes.ts';
+import { buildAgenda } from '../src/core/today/today.ts';
+import { freshValues, setProbeDryBelow, type EntityReading } from '../src/core/water/sensors.ts';
+import { migrateGarden } from '../src/core/gardenfile/migrate.ts';
+import { newBed } from '../src/core/gardenfile/defaults.ts';
+import { sampleGarden } from '../src/core/gardenfile/sample.ts';
+import { copySeasonPlan } from '../src/core/planning/succession.ts';
+import type { DailyWeather, Garden, WeatherBundle } from '../src/core/model/types.ts';
+import { addDays, isoDate } from '../src/core/shared/util.ts';
 
 const NOW = Date.parse('2027-06-15T12:00:00Z');
 const hoursAgo = (h: number) => new Date(NOW - h * 3600000).toISOString();

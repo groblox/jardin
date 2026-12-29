@@ -1,6 +1,6 @@
 // Settings: each integration card folds to a one-line status. It opens by itself only when it needs
 // attention or isn't set up yet; `attention: null` means "don't know yet" (still checking), which keeps it shut.
-import type { NotifySettings } from '../core/types.ts';
+import type { NotifySettings } from '../core/model/types.ts';
 import type { ClaudeStatusInfo, HaStatus } from './api.ts';
 
 export interface CardStatus {

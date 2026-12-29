@@ -1,0 +1,64 @@
+/* Water. */
+.banner { padding: 4px 0; }
+
+.water-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 16px; align-items: start; }
+.water-layout > div { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.water-control .inset-note p { margin: 0; }
+@media (max-width: 900px) {
+  /* Phone: the two columns dissolve so what you act on (Control) comes straight after the bed's summary. */
+  .water-layout { display: flex; flex-direction: column; align-items: stretch; }
+  .water-layout > .water-main, .water-layout > .water-side { display: contents; }
+  .water-summary { order: 1; }
+  .water-control { order: 2; }
+  .water-charts { order: 3; }
+  .water-log { order: 4; }
+  .water-setup { order: 5; }
+  .water-layout { grid-template-columns: minmax(0, 1fr); } }
+.water-layout > .water-main { gap: 18px; }
+.water-summary { padding: 16px 18px; }
+.water-hero-metric {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.water-hero-pct {
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.025em;
+}
+.water-hero-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.water-hero-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.water-rec-line {
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+.water-meter-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 2px;
+}
+.water-mode-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 10px;
+  border-top: 1px solid var(--grid);
+}
+.water-control { gap: 10px; }
+.water-charts .chart { margin-top: 2px; }
+@media (max-width: 900px) {
+  .water-layout { gap: 16px; }
+  .water-control { padding-top: 0; border-top: none; }
+  .water-charts { padding-top: 14px; border-top: 1px solid var(--grid); } }
